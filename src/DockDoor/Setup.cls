@@ -13,8 +13,16 @@ Parameter SAMPASSWORD = "dockdoor";
 /// Password of the scanner user (scanner): it posts the scans of the door and nothing else.
 Parameter SCANNERPASSWORD = "dockscan";
 
-ClassMethod Run(root As %String = "/opt/dock-door") As %Status
+ClassMethod Run(root As %String = "/opt/dock-door", source As %String = "") As %Status
 {
+    // no data in root yet (the IPM install): fetched and checked as in the Docker build, a file of source (dataset/ of
+    // the folder the package is loaded from) with the right SHA-256 used as it is
+    if '##class(%File).DirectoryExists(root_"/dataset") {
+        // on a line of its own after the phase line of IPM
+        write:$x !
+        set failed = ..FetchData(root, source)
+        if failed '= "" write failed, ! quit $$$ERROR($$$GeneralError, failed)
+    }
     set ^DockDoor("dataset") = "snapshot"
     // the folder of the page files and the saved forecasts after setup (DemoLogin, DockDoor.Humidity.Feed)
     set ^DockDoor("root") = root
@@ -36,6 +44,16 @@ ClassMethod Run(root As %String = "/opt/dock-door") As %Status
     do ..AddSupplierProcess()
     do ..AddGate()
     quit $$$OK
+}
+
+/// The CrunchCo data into <var>root</var> by tools/fetch_dataset.py of root: the 17 files of the contest snapshot, each
+/// checked by its SHA-256. Returns "" or the line that says what failed and what to do.
+ClassMethod FetchData(root As %String, source As %String = "") As %String [ Language = python ]
+{
+import os, sys
+sys.path.insert(0, os.path.join(root, "tools"))
+import fetch_dataset
+return fetch_dataset.fetch(root, source)
 }
 
 /// Adds the dock door scans to the SCO production: the service they come in through (DockDoor.Gate.Service, no
