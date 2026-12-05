@@ -40,7 +40,7 @@ FIELDS = {
     "covers": {"part", "stock", "floor", "qty", "closesGap", "after"},
     "supplier_silent": {"kind", "issueId", "supplier", "shipmentId", "silentHours", "actions"},
     "new_date_missed": {"kind", "issueId", "supplier", "shipmentId", "promised", "actions"},
-    "soft_goods_damp": {"kind", "issueId", "lotNumber", "part", "zone", "dampFrom"},
+    "soft_goods_damp": {"kind", "issueId", "lotNumber", "part", "zone", "dampFrom", "handedToSamAt"},
     "overnight": {"answered", "waiting", "handedToSam", "events"},
     "event": {"at", "source", "text"},
     "dueToday": {"shipmentId", "supplier", "onTime", "usualDelayDays", "window", "lines"},
@@ -50,7 +50,8 @@ FIELDS = {
                 "supplierPage", "report"},
     "process": {"state", "askedAt", "answerDueBy", "handedToSamAt", "calledFirstAt"},
     "answer": {"newDate", "by", "at"},
-    "air": {"hours", "dampFrom", "rule", "issues"},
+    "air": {"hours", "dampFrom", "rule", "source", "issues"},
+    "lotIssue": {"issueId", "state", "openedAt", "moveDueBy", "handedToSamAt", "dampFrom"},
     "hour": {"at", "rh", "damp"},
     "links": {"tasks", "report", "startOver"},
     "demo": {"seat", "seats", "leaseEndsInSeconds"},
@@ -118,8 +119,10 @@ def check_fields(t, d):
     for h in d["air"]["hours"]:
         same("air.hours", h, "hour")
     for s in d["scanner"]:
-        if set(s) not in ({"shipmentId", "action"}, {"lotNumber", "action"}):
+        if set(s) not in ({"shipmentId", "action"}, {"lotNumber", "part", "action", "issue"}):
             bad.append("scanner: {}".format(sorted(s)))
+        if s.get("issue") is not None:
+            same("scanner.issue", s["issue"], "lotIssue")
     same("links", d["links"], "links")
     same("demo", d["demo"], "demo")
     t.check("door today: exactly the fields of the page", [], bad[:5])

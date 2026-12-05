@@ -28,6 +28,10 @@ the CSV files without IRIS:
 - The question about a missing truck, as SCO keeps it: asked when, answer due by when, handed to Sam when, called
   first when. "Call first" waits for Sam on a truck under the floor whose question waits and that he has not called
   yet; a question with Sam waits for him ("Ask again"); so does a new date that has passed.
+- The air (task 3): the humidity readings of SCO for the 24 hours from the hour of the clock, damp at 90% or more,
+  with their source ("sample forecast": the saved storm the humidity feed replays from asOf, damp from 10:00). The lots
+  by the door: the lots the door received in zone dock, each with its issue of soft goods in damp air
+  (DockDoor.Gate.Damp); that issue waits for Sam once the move is overdue.
 Fields of other steps are null until those steps fill them: the earliest replacement date, the external report.
 """
 import json
@@ -115,9 +119,21 @@ class ScoSource:
         return {v["label"]: (int(v["details"]["rawValue"]), int(v["details"]["baseValue"])) for v in kpi.get("values", [])}
 
     def humidity(self, as_of, start, end):
-        return [(moment(r[0]), r[1]) for r in self.q(
-            "SELECT readingTime, relativeHumidity FROM SC_Data.HumidityReading WHERE locationId = ? AND readingTime >= ?"
+        # the readings with their source: "sample forecast" when the feed replays the saved storm
+        return [(moment(r[0]), r[1], r[2]) for r in self.q(
+            "SELECT readingTime, relativeHumidity, source FROM SC_Data.HumidityReading WHERE locationId = ? AND readingTime >= ?"
             " AND readingTime < ? ORDER BY readingTime", LOCATION, start.isoformat(" "), end.isoformat(" "))]
+
+    def by_the_door(self):
+        # the lots the door received that stand by the door now (zone dock in SCO), each with the issue of soft goods
+        # in damp air on it (DockDoor.Gate.Damp)
+        damp = self.iris.cls("DockDoor.Gate.Damp")
+        out = []
+        for lot, item in self.q("SELECT r.inventoryId, r.productId FROM SC_Data.DoorReceipt r JOIN SC_Data.ProductInventory p"
+                                " ON p.uid = r.inventoryId WHERE p.locationNumber = 'dock' ORDER BY r.receivedAt, r.inventoryId"):
+            s = damp.State(lot)
+            out.append({"lotNumber": lot, "item": item, "issue": None if isinstance(s, str) else json.loads(s._ToJSON())})
+        return out
 
     def humidity_issues(self, as_of):
         # task 3 where it works: the open issues of very damp days, raised by the SCO KPI issue step
@@ -298,7 +314,14 @@ def build(src, gate, as_of, demo=None):
         elif o["answer"] and day(o["answer"]["newDate"]) < today:
             needs.append({"kind": "new_date_missed", "issueId": o["issueId"], "supplier": o["supplier"],
                           "shipmentId": o["shipmentId"], "promised": o["answer"]["newDate"], "actions": ["ask_again"]})
-    # soft goods by the door in damp air: the lots of the door (zone, lot number) come with the receiving step (D3, D5)
+    # soft goods by the door in damp air: the issue of the lot is Sam's once its move is overdue
+    door_lots = src.by_the_door()
+    for x in door_lots:
+        i = x["issue"]
+        if i and i["state"] == "with_sam":
+            needs.append({"kind": "soft_goods_damp", "issueId": i["issueId"], "lotNumber": x["lotNumber"],
+                          "part": name(x["item"]), "zone": "dock", "dampFrom": i["dampFrom"],
+                          "handedToSamAt": stamp(moment(i["handedToSamAt"]))})
 
     # since the door closed yesterday at 17:00
     since = datetime.combine(today - timedelta(days=1), CLOSES)
@@ -322,8 +345,9 @@ def build(src, gate, as_of, demo=None):
 
     # the air of the next 24 hours from the hour of the clock (task 3)
     hour = clock.replace(minute=0, second=0)
-    hours = [{"at": stamp(h), "rh": number(rh), "damp": rh >= DAMP} for h, rh in
-             src.humidity(as_of, hour, hour + timedelta(hours=24))]
+    readings = src.humidity(as_of, hour, hour + timedelta(hours=24))
+    hours = [{"at": stamp(h), "rh": number(rh), "damp": rh >= DAMP} for h, rh, _ in readings]
+    sources = sorted({s for _, _, s in readings if s})
     first = next((moment(h["at"]) for h in hours if h["damp"]), None)
     damp_from = None if first is None else first.strftime("%H:%M") if first.date() == today else \
         "{} {}".format(dm(first.date()), first.strftime("%H:%M"))
@@ -355,10 +379,17 @@ def build(src, gate, as_of, demo=None):
         "missing": [m["out"] for m in missing],
         "air": {"hours": hours, "dampFrom": damp_from,
                 "rule": "damp from {}: soft goods go to the dry zone".format(damp_from) if damp_from else None,
+                # the source of the readings in SCO: "sample forecast" for the saved storm the feed replays
+                "source": ", ".join(sources) or None,
                 "issues": src.humidity_issues(as_of)},
-        # the door's scanner: the trucks promised for today not yet in; the lots by the door come with D3 and D5
+        # the door's scanner: the trucks promised for today not yet in, then the lots by the door with the issue of
+        # soft goods in damp air on each
         "scanner": [{"shipmentId": t["id"], "action": "scan_arrival"}
-                    for t in sorted(todays, key=lambda t: (arriving.get(t["id"], "~"), t["id"]))],
+                    for t in sorted(todays, key=lambda t: (arriving.get(t["id"], "~"), t["id"]))] +
+                   [{"lotNumber": x["lotNumber"], "part": name(x["item"]), "action": "scan_move",
+                     "issue": dict(x["issue"], **{k: stamp(moment(x["issue"][k])) if x["issue"][k] else None
+                                                  for k in ("openedAt", "moveDueBy", "handedToSamAt")})
+                     if x["issue"] else None} for x in door_lots],
         "links": {"tasks": "/dock-door/tasks", "report": None, "startOver": "/api/dock-door/demo/start-over"},
         "demo": demo,
     }

@@ -33,8 +33,13 @@
   const truck = id => String(id || "").slice(0, 8);
   const plural = (n, one, many) => num(n) + " " + (n === 1 ? one : many);
   let today = null;
+  // the answer of the last arrival scanned from this page: the zone of each lot and why
+  let lastArrival = null;
   // a time of the door: "17:00" on the day of the page, "10 Dec 17:00" on another day
   const when = iso => !iso ? "-" : (String(iso).slice(0, 10) === today.asOf ? "" : dm(iso) + " ") + String(iso).slice(11, 16);
+  // a label date: with its year when it is not the year of the page ("5 Dec 2028")
+  const labelDay = iso => dm(iso) + (String(iso).slice(0, 4) === String(today.asOf).slice(0, 4) ? "" : " " + String(iso).slice(0, 4));
+  const ZONES = {dock: "by the door", dry: "to the dry zone", main: "to the main floor"};
   // the middle dot and the dash of the page's lines; the source stays ASCII
   const SEP = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ";
   const tag = (text, cls, title) => { const t = el("span", "tag" + (cls ? " " + cls : ""), text); if (title) t.title = title; return t; };
@@ -117,7 +122,7 @@
     document.body.classList.add("busy");
     status(doing);
     call(path, method, body)
-      .then(() => load())
+      .then(r => { if (name === "scan_arrival") lastArrival = r; return load(); })
       .catch(e => {
         if (e.login) return load();
         // STUB until the step that builds the endpoint (line A: D3, D5; D6): the call is sent as agreed and
@@ -191,7 +196,7 @@
         return el("div", "need notice",
           el("div", "what", "Turn it back at the door?", x.scenario ? tag("scenario line", "muted", "The one short label of the recorded day") : null),
           el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + promised),
-          el("div", "line", el("b", null, part(x.part) + " " + num(x.qty)), ": label date " + dm(x.labelDate) + ", " + plural(x.daysLeft, "day", "days") + " left"),
+          el("div", "line", el("b", null, part(x.part) + " " + num(x.qty)), ": label date " + labelDay(x.labelDate) + ", " + plural(x.daysLeft, "day", "days") + " left"),
           el("ul", "cost",
             el("li", null, "On paper after today's trucks: ", el("b", null, num(c.paper) + " of " + num(c.floor))),
             el("li", null, "Usable whatever you decide: ", el("b", null, num(c.usable) + " of " + num(c.floor)), " - " + c.lotsNext, taskTag(2)),
@@ -228,9 +233,10 @@
           el("div", "acts", ...x.actions.map(a => button(a, x))));
       }
       if (x.kind === "soft_goods_damp") {
-        return el("div", "need damp",
-          el("div", "what", "Soft goods by the door"),
-          el("div", "line", part(x.part) + ", lot " + x.lotNumber + ": damp from " + x.dampFrom + " - the scanner moves it to the dry zone"));
+        return el("div", "need silent",
+          el("div", "what", "Yours: soft goods by the door"),
+          el("div", "line", el("b", null, part(x.part)), ", lot " + x.lotNumber + ": damp from " + x.dampFrom + ", not moved"),
+          el("div", "proc", "with Sam since " + when(x.handedToSamAt) + SEP + "the scan of its move to the dry zone closes the issue"));
       }
       return el("div", "need", x.kind);
     });
@@ -281,7 +287,7 @@
     return el("span", "ln", part(l.part) + " " + num(l.qty),
       l.softGoods ? tag("soft", "soft", "Cookies or candy: the dry zone in damp air") : null,
       l.underFloor ? tag(num(l.underFloor.stock) + " of " + num(l.underFloor.floor), "under", "Under the floor: usable stock of " + num(l.underFloor.floor)) : null,
-      l.notice ? tag("label " + dm(l.notice.labelDate) + ", " + l.notice.daysLeft + " d", l.notice.daysLeft < 21 ? "short" : "muted", "The label date of the supplier's notice") : null);
+      l.notice ? tag("label " + labelDay(l.notice.labelDate) + ", " + l.notice.daysLeft + " d", l.notice.daysLeft < 21 ? "short" : "muted", "The label date of the supplier's notice") : null);
   }
 
   function onTime(t) {
@@ -328,18 +334,35 @@
       c.title = when(h.at) + ": " + h.rh + "% relative humidity";
       return c;
     }));
-    return [el("h2", null, "Air", taskTag(3)),
+    return [el("h2", null, "Air", taskTag(3), a.source ? tag(a.source, null, "Where the humidity readings in SCO come from") : null),
       el("p", a.dampFrom ? "rule" : "muted", a.rule || "No damp hours in the next 24 hours."),
       strip,
       ...(a.issues.length ? a.issues.map(i => el("p", "issue", i.description)) : [el("p", "muted", "No open humidity issue in SCO.")])];
   }
 
+  // the issue of soft goods in damp air on a lot by the door: "damp from 10:00 . move by 11:40 . then Sam's"
+  function dampText(i) {
+    if (!i) return null;
+    return el("p", "issue " + i.state, "Soft goods in damp air: damp from " + i.dampFrom + SEP
+      + (i.state === "with_sam" ? "not moved, with Sam since " + when(i.handedToSamAt) : "move by " + when(i.moveDueBy) + SEP + "then Sam's"));
+  }
+
+  // the answer of the last arrival: each line, its lot and zone and why ("the dry zone (damp from 10:00)")
+  function arrivedText(r) {
+    return el("div", "arrived",
+      el("div", null, el("b", null, r.supplier), " truck " + truck(r.shipmentId) + " in at " + String(r.arrivedAt).slice(11, 16)),
+      r.air && r.air.rule ? el("p", "rule", r.air.rule) : null,
+      el("ul", null, ...r.lines.map(l => el("li", null, part(l.part) + " " + num(l.quantity) + ": ",
+        l.outcome === "received" ? ["lot " + l.lotNumber + " " + (ZONES[l.zone] || l.zone), l.zoneWhy ? " (" + l.zoneWhy + ")" : ""] : l.outcome))));
+  }
+
   function scanner(d, due) {
     const items = d.scanner.map(s => s.action === "scan_arrival"
       ? el("div", "scan", el("span", null, (due[s.shipmentId] ? due[s.shipmentId].supplier + ", " : "") + "truck " + truck(s.shipmentId)), button("scan_arrival", s, "small"))
-      : el("div", "scan", el("span", null, "lot " + s.lotNumber), button("scan_move", s, "small")));
+      : el("div", "scan", el("div", null, part(s.part) + ", lot " + s.lotNumber + " by the door", dampText(s.issue)), button("scan_move", s, "small")));
     return [el("h2", null, "Scanner at the door", el("span", "count muted", "demo")),
-      items.length ? el("div", "scans", ...items) : el("p", "muted", "No truck left to scan today.")];
+      items.length ? el("div", "scans", ...items) : el("p", "muted", "No truck left to scan today."),
+      lastArrival ? arrivedText(lastArrival) : null];
   }
 
   function foot(d) {

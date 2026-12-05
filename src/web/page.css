@@ -110,6 +110,10 @@ h2 .count{font-weight:400;color:var(--muted);font-size:13px}
 .scanner{margin-top:18px;background:#e9ecf1;border-radius:8px;padding:2px 14px 12px}
 .scans{display:flex;gap:8px;flex-wrap:wrap}
 .scan{background:var(--card);border-radius:6px;padding:6px 10px;display:flex;gap:10px;align-items:center;font-size:13px}
+.scan .issue{margin:0;font-size:12px}
+.scan .issue.with_sam{font-weight:600}
+.arrived{background:var(--card);border-radius:6px;padding:6px 10px;margin:8px 0 0;font-size:13px}
+.arrived ul{margin:4px 0 0;padding-left:18px}
 .foot{margin-top:22px;display:flex;gap:18px;align-items:center;font-size:14px}
 
 @media (max-width:900px){

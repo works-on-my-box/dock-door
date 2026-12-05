@@ -7,8 +7,10 @@
 /// tools/weather_server.py, which answers with a saved Open-Meteo answer moved to those days; or Open-Meteo itself).
 /// Without the setting (during the Docker build), a saved Open-Meteo answer file, the forecast of the dataset set by
 /// DockDoor.Setup, moved to the day of the screen here. Either way "now" is asOf 07:00 at the warehouse, and the
-/// readings are marked "saved" when the answer is of that day, "sample" when it is moved to it, "open-meteo" when it is
-/// a live forecast. A live Open-Meteo forecast of today is also one run: Run(, 1); the hourly service asks its source again.
+/// readings are marked "saved" when the answer keeps its own days, "sample forecast" when it is moved, "open-meteo" when
+/// it is a live forecast. The days asked begin on asOf: a saved answer starts with its storm (its first day is damp
+/// from 10:00), so on the day of the door the air is damp from 10:00 and Sam hears of it at 09:00, before it comes.
+/// A live Open-Meteo forecast of today is also one run: Run(, 1); the hourly service asks its source again.
 /// Usage: write ##class(DockDoor.Humidity.Feed).Run()
 Class DockDoor.Humidity.Feed
 {
@@ -75,31 +77,32 @@ ClassMethod Url() As %String
 }
 
 /// Replaces the hourly readings of the location with those of the forecast (live: the last day and the next 3 days; a
-/// forecast address, <var>replayFile</var> starting with http: the days from the day before asOf to asOf + 6, "now"
-/// asOf at <var>replayHour</var>; a saved answer file: all its days, moved so that its second day is asOf, "now" the
-/// same), and writes one HumidityDay per day with forecast hours (an existing day keeps its record, a day that is gone
-/// is removed).
+/// forecast address, <var>replayFile</var> starting with http: the days from asOf to asOf + 7, "now" asOf at
+/// <var>replayHour</var>; a saved answer file: all its days, moved so that its first day, the start of its storm, is
+/// asOf, "now" the same), and writes one HumidityDay per day with forecast hours (an existing day keeps its record, a
+/// day that is gone is removed).
 ClassMethod Fetch(locationId As %String, coordinates As %String, replayFile As %String, threshold As %Integer, asOf As %String = "", replayHour As %Integer = 7) As %String [ Language = python ]
 {
 import json, urllib.error, urllib.request, datetime, iris
 lat, lon = [c.strip() for c in coordinates.split(",")]
 asked = replayFile.startswith(("http://", "https://"))
 if asked:
-    # the Open-Meteo forecast request for the days of the screen; a saved answer of the service weather says so
+    # the Open-Meteo forecast request for the days of the screen, from asOf: the service weather moves a saved answer
+    # so that its first day is the first day asked, and says so
     day0 = datetime.date.fromisoformat(asOf)
     url = ("{}?latitude={}&longitude={}&hourly=relative_humidity_2m&timezone=auto&start_date={}&end_date={}").format(
-        replayFile, lat, lon, day0 - datetime.timedelta(days=1), day0 + datetime.timedelta(days=6))
+        replayFile, lat, lon, day0, day0 + datetime.timedelta(days=7))
     try:
         with urllib.request.urlopen(url, timeout=20) as r:
             data = json.load(r)
     except urllib.error.HTTPError as e:
         raise RuntimeError("{} answered HTTP {}: {}".format(replayFile, e.code, e.read().decode(errors="replace")[:300]))
     saved = data.get("saved")
-    source = "open-meteo" if not saved else "saved" if saved.get("movedDays") == 0 else "sample"
+    source = "open-meteo" if not saved else "saved" if saved.get("movedDays") == 0 else "sample forecast"
     now = datetime.datetime.combine(day0, datetime.time(int(replayHour)))
 elif replayFile:
     data = json.load(open(replayFile))
-    source = "sample"
+    source = "sample forecast"
 else:
     url = ("https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}"
            "&hourly=relative_humidity_2m&past_days=1&forecast_days=3&timezone=auto").format(lat, lon)
@@ -111,11 +114,11 @@ if not asked:
     now = datetime.datetime.utcnow() + offset
 times = data["hourly"]["time"]
 if replayFile and not asked:
-    # a saved answer starts one day before the day it was fetched: replayed on the screen's day, asOf at replayHour
+    # a saved answer replayed with its first day, the start of its storm, on the screen's day; "now" asOf at replayHour
     day0 = datetime.date.fromisoformat(asOf)
-    shift = day0 - (datetime.date.fromisoformat(times[0][:10]) + datetime.timedelta(days=1))
+    shift = day0 - datetime.date.fromisoformat(times[0][:10])
     now = datetime.datetime.combine(day0, datetime.time(int(replayHour)))
-    source = "saved" if shift.days == 0 else "sample"
+    source = "saved" if shift.days == 0 else "sample forecast"
     times = [(datetime.datetime.fromisoformat(t) + shift).strftime("%Y-%m-%dT%H:%M") for t in times]
 now_local = now.strftime("%Y-%m-%dT%H:00")
 try:

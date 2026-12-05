@@ -99,8 +99,9 @@ ClassMethod Start() As %DynamicObject
 }
 
 /// Moves the clock forward to <var>to</var>: every recorded event up to it is played at its own time, the delivery
-/// windows are read again at that time (DockDoor.Supplier.Window.Refresh: the SCO KPI issue step) and the supplier
-/// process checks its timers. Returns what was played.
+/// windows are read again at that time (DockDoor.Supplier.Window.Refresh: the SCO KPI issue step), the supplier
+/// process checks its timers and the lots by the door are looked at against the air (DockDoor.Gate.Damp.Check).
+/// Returns what was played.
 ClassMethod Advance(to As %String) As %DynamicObject
 {
     set to = ..Parse(to)
@@ -132,7 +133,9 @@ ClassMethod Advance(to As %String) As %DynamicObject
     set refresh = ##class(DockDoor.Supplier.Window).Refresh()
     lock -^DockDoor("clock")
     do ##class(DockDoor.Supplier.Service).Check()
-    quit {"from": (from), "now": (to), "played": (played), "refresh": (refresh)}
+    // soft goods by the door in damp air: issues opened, moves overdue handed to Sam
+    set damp = ##class(DockDoor.Gate.Damp).Check()
+    quit {"from": (from), "now": (to), "played": (played), "refresh": (refresh), "damp": (damp)}
 }
 
 }
