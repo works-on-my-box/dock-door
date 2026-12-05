@@ -10,6 +10,9 @@ Class DockDoor.Setup
 
 Parameter SAMPASSWORD = "dockdoor";
 
+/// Password of the scanner user (scanner): it posts the scans of the door and nothing else.
+Parameter SCANNERPASSWORD = "dockscan";
+
 ClassMethod Run(root As %String = "/opt/dock-door") As %Status
 {
     set ^DockDoor("dataset") = "snapshot"
@@ -31,7 +34,30 @@ ClassMethod Run(root As %String = "/opt/dock-door") As %Status
     do ..AddHumidityService()
     do ..Suppliers(root_"/data/gate")
     do ..AddSupplierProcess()
+    do ..AddGate()
     quit $$$OK
+}
+
+/// Adds the dock door scans to the SCO production: the service they come in through (DockDoor.Gate.Service, no
+/// adapter) and the operation that writes them into SCO (DockDoor.Gate.Receive, one scan at a time). No arrival is
+/// played here: the trucks of the day arrive when the scanner posts them.
+ClassMethod AddGate()
+{
+    set names = $lb("DockDoor.Gate.Service", "DockDoor.Gate.Receive")
+    set prod = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction")
+    for i = prod.Items.Count():-1:1 {
+        if $listfind(names, prod.Items.GetAt(i).Name) do prod.Items.RemoveAt(i)
+    }
+    for i = 1:1:$listlength(names) {
+        set name = $list(names, i)
+        set item = ##class(Ens.Config.Item).%New()
+        set item.Name = name, item.ClassName = name, item.Enabled = 1, item.PoolSize = $select(name = "DockDoor.Gate.Service": 0, 1: 1)
+        do prod.Items.Insert(item)
+    }
+    set sc = prod.%Save()
+    if $$$ISOK(sc) set sc = prod.SaveToClass()
+    if $$$ISOK(sc) set sc = ##class(Ens.Director).UpdateProduction()
+    write "Production hosts of the dock door scans: ", $select($$$ISOK(sc): "added", 1: $system.Status.GetErrorText(sc)), !
 }
 
 /// The recorded answers of the day, <var>dir</var>/recorded-answers.json (DockDoor.Day). The recorded day begins when
@@ -39,7 +65,7 @@ ClassMethod Run(root As %String = "/opt/dock-door") As %Status
 /// made when the process asks (DockDoor.Supplier.Ask.Question), not from a token of the supplier.
 ClassMethod Suppliers(dir As %String)
 {
-    kill ^DockDoor("clock"), ^DockDoor("played"), ^DockDoor("question"), ^DockDoor("questionOf")
+    kill ^DockDoor("clock"), ^DockDoor("played"), ^DockDoor("question"), ^DockDoor("questionOf"), ^DockDoor("gate")
     write "Recorded answers: ", ##class(DockDoor.Day).LoadFile(dir_"/recorded-answers.json"), !
 }
 
@@ -171,14 +197,16 @@ ClassMethod CreateSam(password As %String)
 {
     new $namespace
     set $namespace = "%SYS"
-    for res = "DockDoor_App", "DockDoor_Run" {
-        if '##class(Security.Resources).Exists(res) do ##class(Security.Resources).Create(res, $case(res, "DockDoor_App": "Dock Door: the page API", : "Dock Door: run the humidity feed now"), "")
+    for res = "DockDoor_App", "DockDoor_Run", "DockDoor_Gate" {
+        if '##class(Security.Resources).Exists(res) do ##class(Security.Resources).Create(res, $case(res, "DockDoor_App": "Dock Door: the page API", "DockDoor_Gate": "Dock Door: post the scans of the door", : "Dock Door: run the humidity feed now"), "")
     }
     // the SCO KPI API and IRIS BI keep their query cache in the SC database: both application roles write there
-    set roles(1) = $lb("DockDoorSam", "Sam: opens the Dock Door API; reads the tables it needs (SQL SELECT)", "DockDoor_App:U")
-    set roles(2) = $lb("DockDoorAPI", "Application role of /api/dock-door for Sam", "%DB_SC:RW,%DB_IRISTEMP:RW")
+    set roles(1) = $lb("DockDoorSam", "Sam: opens the Dock Door API; reads the tables it needs (SQL SELECT); posts the scans of the door from his page", "DockDoor_App:U,DockDoor_Gate:U")
+    set roles(2) = $lb("DockDoorAPI", "Application role of /api/dock-door for Sam and the scanner", "%DB_SC:RW,%DB_IRISTEMP:RW")
     set roles(3) = $lb("DockDoorBI", "Application role of /csp/dock-door for Sam: views IRIS BI dashboards", "%DeepSee_Portal:U,%DB_SC:RW,%DB_IRISTEMP:RW")
-    for i = 1:1:3 {
+    // the scanner of the door: posts arrivals and moves, nothing else (DockDoor.Api.Rest.OnPreDispatch)
+    set roles(4) = $lb("DockDoorScanner", "The dock door scanner: posts arrivals and moves to the Dock Door API, nothing else", "DockDoor_App:U,DockDoor_Gate:U")
+    for i = 1:1:4 {
         set role = roles(i)
         if ##class(Security.Roles).Exists($list(role, 1)) do ##class(Security.Roles).Delete($list(role, 1))
         set sc = ##class(Security.Roles).Create($list(role, 1), $list(role, 2), $list(role, 3))
@@ -187,6 +215,9 @@ ClassMethod CreateSam(password As %String)
     if ##class(Security.Users).Exists("sam") do ##class(Security.Users).Delete("sam")
     set sc = ##class(Security.Users).Create("sam", "DockDoorSam", password, "Sam, warehouse manager", "SC", "", "", 0, 1)
     write "User sam: ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
+    if ##class(Security.Users).Exists("scanner") do ##class(Security.Users).Delete("scanner")
+    set sc = ##class(Security.Users).Create("scanner", "DockDoorScanner", ..#SCANNERPASSWORD, "The dock door scanner", "SC", "", "", 0, 1)
+    write "User scanner: ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
     set $namespace = "SC"
     // the tables of the dashboard KPIs, of the next-expiring lot and of the trucks that missed their window
     set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.Product, SC_Data.ProductInventory, SC_Data.Issue,"
@@ -309,7 +340,8 @@ ClassMethod AddHumidityService(callInterval As %Integer = 3600)
 }
 
 /// Web application of the API: /api/dock-door (password login, like the SCO APIs). Users need the resource
-/// DockDoor_App; Sam (role DockDoorSam) gets the application role DockDoorAPI here.
+/// DockDoor_App; Sam (role DockDoorSam) and the scanner (role DockDoorScanner) get the application role DockDoorAPI
+/// here.
 ClassMethod CreateWebApp()
 {
     new $namespace
@@ -320,7 +352,7 @@ ClassMethod CreateWebApp()
     set props("DispatchClass") = "DockDoor.Api.Rest"
     set props("AutheEnabled") = 32
     set props("Resource") = "DockDoor_App"
-    set props("MatchRoles") = "DockDoorSam:DockDoorAPI"
+    set props("MatchRoles") = "DockDoorSam:DockDoorAPI,DockDoorScanner:DockDoorAPI"
     set props("Enabled") = 1
     set props("Description") = "Dock Door: next-expiring lot API, humidity run and warehouse dashboard"
     set sc = ##class(Security.Applications).Create(name, .props)

@@ -1,0 +1,14 @@
+{
+  "objectName": "DoorMove",
+  "description": "A scan that moved a lot the dock door received from one zone to another, the location number of the SCO product inventory record changes with it",
+  "attributes": [
+    { "name": "lotNumber", "dataType": "String", "required": 1, "description": "Lot number of the scan" },
+    { "name": "inventoryId", "dataType": "String", "required": 1, "description": "uid of the SCO product inventory record of the lot" },
+    { "name": "productId", "dataType": "String", "required": 1, "description": "Item of the lot" },
+    { "name": "supplyShipmentId", "dataType": "String", "required": 0, "description": "uid of the SCO supply shipment the lot came on" },
+    { "name": "fromZone", "dataType": "String", "required": 1, "description": "Zone before the move" },
+    { "name": "toZone", "dataType": "String", "required": 1, "description": "Zone after the move" },
+    { "name": "movedAt", "dataType": "DateTime", "required": 1, "description": "When the lot was moved, warehouse time" },
+    { "name": "movedBy", "dataType": "String", "required": 1, "description": "Who scanned the move" }
+  ]
+}

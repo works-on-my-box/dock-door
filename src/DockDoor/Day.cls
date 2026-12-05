@@ -79,13 +79,16 @@ ClassMethod LoadFile(file As %String) As %Integer
 }
 
 /// Begins the day again: the clock at the first recorded event or STARTHOUR, whichever comes first, then forward to
-/// STARTHOUR playing the events before it. The answers given on the supplier page, Sam's orders and the door issues
-/// are undone first (DockDoor.Supplier.Ask.Undo).
+/// STARTHOUR playing the events before it. The scans of the door (DockDoor.Gate.Receive.Undo), the answers given on
+/// the supplier page, Sam's orders and the door issues are undone first (DockDoor.Supplier.Ask.Undo).
 ClassMethod Start() As %DynamicObject
 {
     lock +^DockDoor("clock"):30
     else  quit {"error": "the clock is busy"}
+    // the scans of the door first: the trucks it received are in transit again
+    set gate = ##class(DockDoor.Gate.Receive).Undo()
     set undone = ##class(DockDoor.Supplier.Ask).Undo()
+    set undone.gate = gate
     kill ^DockDoor("played")
     set morning = ..Morning(), first = $order(^DockDoor("recorded", ""))
     set ^DockDoor("clock") = $select((first '= "") && (morning ] first): first, 1: morning)
