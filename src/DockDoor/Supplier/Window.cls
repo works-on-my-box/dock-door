@@ -12,7 +12,8 @@ Parameter KPI = "MissedWindows";
 
 Parameter CUBE = "MissedWindowCube";
 
-/// The issue analysis process of the KPI in the SCO production: ask the supplier, wait, hand over to Sam.
+/// The issue analysis process of the KPI (and of the issues of lines Sam turned back) in the SCO production: ask the
+/// supplier, wait, hand over to Sam.
 Parameter PROCESS = "DockDoor.Supplier.AskProcess";
 
 /// The usual delay of each supplier in days on asOf (default the app's asOf), kept in ^DockDoor("usual", supplierId)
@@ -56,12 +57,6 @@ ClassMethod End(uid As %String, supplierId As %String, committed As %String) As 
     quit $zdate($zdateh(..Promise(uid, committed), 3) + ..UsualDays(supplierId), 3)
 }
 
-/// The moment the window was missed: the start of the day after its last day.
-ClassMethod MissedAt(uid As %String, supplierId As %String, committed As %String) As %String
-{
-    quit $zdate($zdateh(..End(uid, supplierId, committed), 3) + 1, 3)_" 00:00:00"
-}
-
 /// The state of a truck in transit on the day of the warehouse clock: Missed, In window or Later.
 ClassMethod State(uid As %String, supplierId As %String, committed As %String) As %String
 {
@@ -82,8 +77,8 @@ ClassMethod SupplierName(supplierId As %String) As %String
 
 /// Reads the windows again on the warehouse clock: the cube is built again (SCO keeps only its own cubes current),
 /// the SCO KPI issue step opens an issue for every truck that has newly missed its window, and the issue analysis
-/// (the process PROCESS) is started for every open issue of the KPI that has none: SCO starts it by itself only for
-/// the issues its own minute task opens. Returns {cube, kpi, newIssue, existIssue, closedIssue, analysesStarted}.
+/// (the process PROCESS) is started for every open issue of the KPI, and of a line Sam turned back, that has none: SCO
+/// starts it by itself only for the issues its own minute task opens. Returns {cube, kpi, newIssue, existIssue, closedIssue, analysesStarted}.
 ClassMethod Refresh() As %DynamicObject
 {
     do ..Usual()
@@ -100,15 +95,22 @@ ClassMethod Refresh() As %DynamicObject
     } catch ex {
         set out.error = ex.DisplayString()
     }
+    set out.analysesStarted = ..StartAnalyses()
+    quit out
+}
+
+/// Starts the issue analysis (the process PROCESS) of every open door issue that has none: of the KPI, and of a line
+/// Sam turned back. Returns how many.
+ClassMethod StartAnalyses() As %Integer
+{
     set started = 0, kpi = ..#KPI
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT i.ID, i.uid FROM SC_Data.Issue i WHERE i.triggerType = 'KPI' AND i.triggerObjectId = ?"
-        _" AND i.status <> 'closed' AND NOT EXISTS (SELECT 1 FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.issueId = i.ID)", kpi)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT i.ID, i.uid FROM SC_Data.Issue i WHERE ((i.triggerType = 'KPI' AND i.triggerObjectId = ?) OR (i.triggerType = 'externalEvent' AND i.triggerObjectId = ?))"
+        _" AND i.status <> 'closed' AND NOT EXISTS (SELECT 1 FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.issueId = i.ID)", kpi, ##class(DockDoor.Supplier.Ask).#ORDERS)
     while rs.%Next() {
         set result = ##class(DockDoor.Supplier.Ask).RunAnalysis(rs.uid)
         set started = started + 1
     }
-    set out.analysesStarted = started
-    quit out
+    quit started
 }
 
 }

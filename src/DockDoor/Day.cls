@@ -3,13 +3,13 @@
 /// wall clock; Live(1) switches to the wall clock of the server. The recorded day is a list of events with their
 /// times, for now the answers of suppliers (data/gate/recorded-answers.json): Advance(to) plays every event up to that
 /// time in time order, each at its own time, through the same service a live answer goes through, so the answers of
-/// other suppliers arrive by themselves as the day goes on. Start() begins the day again: the clock at 07:00 of asOf,
-/// every event before it played.
+/// other suppliers arrive by themselves as the day goes on. Start() begins the day again: the clock at 09:00 of asOf
+/// (every time in the contest data is 09:00), every event before it played.
 Class DockDoor.Day
 {
 
 /// The hour the door day starts.
-Parameter STARTHOUR = 7;
+Parameter STARTHOUR = 9;
 
 /// The time on the warehouse clock, YYYY-MM-DD HH:MM:SS.
 ClassMethod Now() As %String
@@ -18,7 +18,7 @@ ClassMethod Now() As %String
     quit $get(^DockDoor("clock"), ..Morning())
 }
 
-/// 07:00 of the day asOf.
+/// The start of the door day: STARTHOUR of the day asOf.
 ClassMethod Morning() As %String
 {
     quit ##class(DockDoor.AsOf).Date()_" "_$translate($justify(..#STARTHOUR, 2), " ", "0")_":00:00"
@@ -78,9 +78,9 @@ ClassMethod LoadFile(file As %String) As %Integer
     quit ..Record($select(data.%IsA("%DynamicArray"): data, 1: data.answers))
 }
 
-/// Begins the day again: the clock at the first recorded event or 07:00, whichever comes first, then forward to
-/// 07:00 playing the events before it. The answers given on the supplier page and their door issues are undone first
-/// (DockDoor.Supplier.Ask.Undo).
+/// Begins the day again: the clock at the first recorded event or STARTHOUR, whichever comes first, then forward to
+/// STARTHOUR playing the events before it. The answers given on the supplier page, Sam's orders and the door issues
+/// are undone first (DockDoor.Supplier.Ask.Undo).
 ClassMethod Start() As %DynamicObject
 {
     lock +^DockDoor("clock"):30

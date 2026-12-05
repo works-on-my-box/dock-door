@@ -9,12 +9,24 @@
 /// are skipped and counted; of the rest the earliest expiration wins, equal ones by the smaller lot id.
 /// <var>asOf</var> defaults to the app's asOf (DockDoor.AsOf: Friday 2026-12-11, the contest snapshot). Errors: 400 bad
 /// or missing parameter, 404 with reason unknownItem or noLotToShip, 401 without a login.
-/// GET /door/missing — the trucks that missed their delivery window on the warehouse clock, each with its SCO issue
-/// (asked, silent for how long, with Sam) and the link of its supplier's page; and the answers suppliers gave.
-/// GET /day — the warehouse clock and the recorded day. Needing the resource DockDoor_Run (not Sam's):
-/// POST /day/clock?to=2026-12-11T09:30 — the clock forward, playing the recorded events up to that time;
-/// POST /day/start-over — the day from 07:00 again; POST /day/recorded — new recorded answers (a JSON array), then
-/// the day from 07:00 again.
+/// GET /door/missing — the trucks that missed their delivery window and have not come: first those still missed on the
+/// warehouse clock, then those whose supplier has answered (with the new date), each with its SCO issue, the state of
+/// its process (asked when, answer due by when, handed to Sam when, called first when), the answer and the link of its
+/// question on the supplier page; the lines Sam turned back at the door, each with its issue and link; and the answers
+/// suppliers gave.
+/// POST /door/missing/{shipmentId}/call-first — Sam calls the supplier of a missed truck first: the process of its
+/// issue asks him again now, the answer due in two hours (the process setting CallFirstMinutes); a second call
+/// changes nothing. 404 for a truck that has not missed its window, 409 when its issue is closed.
+/// POST /door/missing/{shipmentId}/ask-again — Sam asks again the supplier of an issue the process handed to him:
+/// asked now, the answer due SilentMinutes later, the issue no longer Sam's; an issue not with Sam changes nothing.
+/// POST /door/line/{shipmentId}/order {"part": name or item, "order": "refuse_at_door" | "take"[, "lineId"]} — Sam's
+/// order for a line of the truck from the supplier's notice, before the truck is unloaded; a refusal opens at once
+/// the issue of the replacement date (DockDoor.Supplier.Ask.Order). lineId, when given, names the line instead of part.
+/// GET /day — the warehouse clock, the recorded day and the settings of the supplier process. Needing the resource
+/// DockDoor_Run (not Sam's): POST /day/clock?to=2026-12-11T09:30 — the clock forward, playing the recorded events up
+/// to that time; POST /day/start-over — the day from 09:00 again; POST /day/recorded — new recorded answers (a JSON
+/// array), then the day from 09:00 again; POST /day/process?silentMinutes=1[&amp;callFirstMinutes=120] — the settings
+/// of the supplier process in the production (for new questions; 1440 and 120 by default).
 Class DockDoor.Api.Rest Extends %CSP.REST
 {
 
@@ -31,10 +43,14 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/humidity/run" Method="POST" Call="RunHumidity"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
 <Route Url="/door/missing" Method="GET" Call="Missing"/>
+<Route Url="/door/missing/:shipmentId/call-first" Method="POST" Call="CallFirst"/>
+<Route Url="/door/missing/:shipmentId/ask-again" Method="POST" Call="AskAgain"/>
+<Route Url="/door/line/:shipmentId/order" Method="POST" Call="Order"/>
 <Route Url="/day" Method="GET" Call="DayNow"/>
 <Route Url="/day/clock" Method="POST" Call="DayClock"/>
 <Route Url="/day/start-over" Method="POST" Call="DayStartOver"/>
 <Route Url="/day/recorded" Method="POST" Call="DayRecorded"/>
+<Route Url="/day/process" Method="POST" Call="DayProcess"/>
 </Routes>
 }
 
@@ -184,21 +200,51 @@ ClassMethod Dashboard() As %Status
 }
 
 /// GET /door/missing — the trucks in transit that missed their window on the warehouse clock, with their SCO issues,
-/// and the answers of suppliers.
+/// the state of each process and the link of each question; the lines Sam turned back; the answers of suppliers.
 ClassMethod Missing() As %Status
 {
-    set w = "DockDoor.Supplier.Window", now = ##class(DockDoor.Day).Now(), today = $piece(now, " ")
-    set out = {"now": (now), "missing": [], "answered": []}
+    set w = "DockDoor.Supplier.Window", ask = "DockDoor.Supplier.Ask", now = ##class(DockDoor.Day).Now(), today = $piece(now, " ")
+    set out = {"now": (now), "missing": [], "refused": [], "answered": []}, seen = {}
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, %ODBCOUT(committedTimeOfArrival) AS committed, %ODBCOUT(estimatedTimeOfArrival) AS eta"
         _" FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NULL ORDER BY committedTimeOfArrival, supplierId, uid")
     if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
     while rs.%Next() {
         continue:($classmethod(w, "State", rs.uid, rs.supplierId, rs.committed) '= "Missed")
-        set end = $classmethod(w, "End", rs.uid, rs.supplierId, rs.committed)
+        set end = $classmethod(w, "End", rs.uid, rs.supplierId, rs.committed), issue = ..DoorIssue(rs.uid, now)
         set truck = {"shipmentId": (rs.uid), "supplierId": (rs.supplierId), "supplier": ($classmethod(w, "SupplierName", rs.supplierId)),
             "promised": ($classmethod(w, "Promise", rs.uid, rs.committed)), "windowEnd": (end), "daysMissed": ($zdateh(today, 3) - $zdateh(end, 3)),
-            "eta": (rs.eta), "lines": (..Lines(rs.uid)), "issue": (..DoorIssue(rs.uid, now)), "supplierPage": (..SupplierPage(rs.supplierId))}
-        do out.missing.%Push(truck)
+            "eta": (rs.eta), "lines": (..Lines(rs.uid)), "issue": (issue)}
+        set truck.process = $select($isobject(issue): $classmethod(ask, "Process", issue.uid), 1: "")
+        set truck.supplierPage = $select($isobject(issue): $classmethod(ask, "Page", issue.uid), 1: "")
+        do truck.%Set("answer", "", "null")
+        do out.missing.%Push(truck), seen.%Set(rs.uid, 1)
+    }
+    // then the trucks whose supplier has answered and that have not come: the answer moved their window, so they are
+    // missed no more, but they still owe the door a truck; in the order of the answers
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.supplyShipmentId, a.issueId, a.answeredBy, %ODBCOUT(a.answeredAt) AS answeredAt, %ODBCOUT(a.newEta) AS newEta,"
+        _" s.supplierId, %ODBCOUT(s.estimatedTimeOfArrival) AS eta FROM SC_Data.SupplierAnswer a JOIN SC_Data.SupplyShipment s ON s.uid = a.supplyShipmentId"
+        _" WHERE (a.reason IS NULL OR a.reason <> 'refused line') AND a.issueId IS NOT NULL AND s.actualTimeOfArrival IS NULL ORDER BY a.answeredAt DESC, a.ID DESC")
+    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    // the latest answer of each truck (the query runs from the latest), pushed below in the order of the answers
+    set answered = []
+    while rs.%Next() {
+        continue:seen.%IsDefined(rs.supplyShipmentId)
+        do seen.%Set(rs.supplyShipmentId, 1)
+        set issue = ..DoorIssue(rs.supplyShipmentId, now), data = {}
+        if $isobject(issue) set data = ##class(DockDoor.Supplier.Ask).Data(##class(SC.Data.Issue).%OpenId(##class(DockDoor.Supplier.Ask).IssueId(issue.uid), 0))
+        set truck = {"shipmentId": (rs.supplyShipmentId), "supplierId": (rs.supplierId), "supplier": ($classmethod(w, "SupplierName", rs.supplierId)),
+            "promised": (data.promised), "windowEnd": (data.windowEnd), "daysMissed": ($select(data.windowEnd '= "": $zdateh(today, 3) - $zdateh(data.windowEnd, 3), 1: "")),
+            "eta": (rs.eta), "lines": (..Lines(rs.supplyShipmentId)), "issue": (issue)}
+        set truck.process = $select($isobject(issue): $classmethod(ask, "Process", issue.uid), 1: "")
+        set truck.supplierPage = $select($isobject(issue): $classmethod(ask, "Page", issue.uid), 1: "")
+        set truck.answer = {"newDate": ($piece(rs.newEta, " ")), "by": (rs.answeredBy), "at": (rs.answeredAt)}
+        do answered.%Push(truck)
+    }
+    for i = answered.%Size() - 1:-1:0 { do out.missing.%Push(answered.%Get(i)) }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM SC_Data.DoorOrder WHERE samOrder = 'refuse_at_door' ORDER BY orderedAt, ID")
+    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    while rs.%Next() {
+        do out.refused.%Push($classmethod(ask, "OrderBody", ##class(SC.Data.DoorOrder).%OpenId(rs.ID, 0), 0))
     }
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.uid, a.supplyShipmentId, a.supplierId, a.answeredBy, %ODBCOUT(a.answeredAt) AS answeredAt,"
         _" %ODBCOUT(a.previousEta) AS previousEta, %ODBCOUT(a.newEta) AS newEta, a.lineDates, a.source, a.issueId FROM SC_Data.SupplierAnswer a ORDER BY a.answeredAt, a.ID")
@@ -209,8 +255,83 @@ ClassMethod Missing() As %Status
         if rs.issueId '= "" set answer.issue = ..DoorIssue(rs.supplyShipmentId, now)
         do out.answered.%Push(answer)
     }
-    set out.counts = {"missing": (out.missing.%Size()), "answered": (out.answered.%Size())}
+    set out.counts = {"missing": (out.missing.%Size()), "refused": (out.refused.%Size()), "answered": (out.answered.%Size())}
     quit ..Reply(200, out)
+}
+
+/// POST /door/missing/{shipmentId}/call-first — Sam calls the supplier of a missed truck first. The process of the
+/// truck's issue asks again now (outcome call_first of DockDoor.Supplier.Ask.Outcome, then Ask.CallFirst): the answer
+/// due CallFirstMinutes later, the mark and the time in the issue. Answers once the issue has them (202 if the process
+/// has not written them within 5 s); a second call changes nothing (changed false).
+ClassMethod CallFirst(shipmentId As %String) As %Status
+{
+    quit ..AskNow(shipmentId, "callFirst")
+}
+
+/// POST /door/missing/{shipmentId}/ask-again — Sam asks again the supplier of an issue the process handed to him
+/// (outcome ask_again, then DockDoor.Supplier.Ask.AskAgain): asked now, the answer due SilentMinutes later, the issue
+/// no longer his. An issue that is not Sam's changes nothing (changed false).
+ClassMethod AskAgain(shipmentId As %String) As %Status
+{
+    quit ..AskNow(shipmentId, "askAgain")
+}
+
+/// Sam's call first (callFirst) or ask again (askAgain) on the latest issue of a missed truck: the request is left for
+/// the process of the issue, which the operation Wait wakes; the answer comes once the process has written it.
+ClassMethod AskNow(shipmentId As %String, kind As %String) As %Status [ Private ]
+{
+    set ask = "DockDoor.Supplier.Ask"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid, status FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND impactedObjectId = ? ORDER BY ID DESC",
+        ##class(DockDoor.Supplier.Window).#KPI, shipmentId)
+    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    if 'rs.%Next() quit ..Reply(404, {"reason": "notMissing", "error": "This truck has not missed its window: the warehouse has no question to its supplier"})
+    set uid = rs.uid, p = $classmethod(ask, "Process", uid)
+    set out = {"shipmentId": (shipmentId), "issue": (uid), "changed": false, "process": (p), "supplierPage": ($classmethod(ask, "Page", uid))}
+    if $zconvert(rs.status, "L") = "closed" set out.reason = "closed", out.error = "The issue of this truck is closed" quit ..Reply(409, out)
+    // nothing to do: called first already; not Sam's, so not to be asked again
+    if kind = "callFirst" { quit:(p.calledFirstAt '= "") ..Reply(200, out) }
+    else { quit:(p.state '= "with_sam") ..Reply(200, out) }
+    lock +^DockDoor(kind, uid):5
+    if '$data(^DockDoor(kind, uid)) set ^DockDoor(kind, uid) = $lb(##class(DockDoor.Day).Now(), $username), out.changed = 1
+    lock -^DockDoor(kind, uid)
+    do ##class(DockDoor.Supplier.Service).Check(0, kind_" "_uid)
+    // the process takes the request (and removes it) and writes the new ask and its due time within tenths of a second
+    for i = 1:1:100 { quit:'$data(^DockDoor(kind, uid))  hang 0.05 }
+    set done = '$data(^DockDoor(kind, uid))
+    set out.process = $classmethod(ask, "Process", uid)
+    do out.%Set("changed", out.changed, "boolean")
+    quit ..Reply($select(done: 200, 1: 202), out)
+}
+
+/// POST /door/line/{shipmentId}/order {"part": name or item, "order": "refuse_at_door" | "take"[, "lineId"]} — Sam's
+/// order for a line of the truck (DockDoor.Supplier.Ask.Order): the line is the one with lineId, else the one of the
+/// item part (its SCO product id or name). After a refusal it answers once the process has asked the supplier (the
+/// link and the due time are in the answer; up to 10 s, then the answer has the process state "opened").
+ClassMethod Order(shipmentId As %String) As %Status
+{
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch {}
+    if '$isobject(body) || 'body.%IsA("%DynamicObject") quit ..Reply(400, {"reason": "badRequest", "error": "the body is JSON with the part and the order, refuse_at_door or take"})
+    set sql = "SELECT l.uid FROM SC_Data.SupplyShipmentLine l LEFT JOIN SC_Data.Product p ON p.uid = l.productId WHERE l.supplyShipmentId = ?"
+    if body.lineId '= "" {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND l.uid = ?", shipmentId, body.lineId)
+    } else {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND (l.productId = ? OR %EXACT(p.name) = ?)", shipmentId, body.part, body.part)
+    }
+    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    set lineId = "", n = 0
+    while rs.%Next() { set lineId = rs.uid, n = n + 1 }
+    if n = 0 quit ..Reply(404, {"reason": "unknownLine", "error": "No line of this truck with this part (or lineId)"})
+    if n > 1 quit ..Reply(400, {"reason": "lineIdNeeded", "error": "The truck has more than one line of this part: give lineId"})
+    set result = ##class(DockDoor.Supplier.Ask).Order(lineId, body.order, $username)
+    if (result.code = 200) && (result.body.issue '= "") && result.body.changed {
+        for i = 1:1:200 { quit:(##class(DockDoor.Supplier.Ask).Process(result.body.issue).askedAt '= "")  hang 0.05 }
+        set oid = "", orderId = result.body.orderId
+        &sql(SELECT ID INTO :oid FROM SC_Data.DoorOrder WHERE uid = :orderId)
+        if SQLCODE = 0 set result.body = ##class(DockDoor.Supplier.Ask).OrderBody(##class(SC.Data.DoorOrder).%OpenId(oid, 0), 1)
+    }
+    if result.body.%IsDefined("changed") do result.body.%Set("changed", result.body.changed, "boolean")
+    quit ..Reply(result.code, result.body)
 }
 
 /// The lines of a supply shipment: line, item, name, quantity.
@@ -229,8 +350,9 @@ ClassMethod DoorIssue(ship As %String, now As %String) As %DynamicObject [ Priva
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid, status, severity, description, issueData, resolutionUser, resolutionNote, %ODBCOUT(closeTime) AS closeTime"
         _" FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND impactedObjectId = ? ORDER BY ID DESC", ##class(DockDoor.Supplier.Window).#KPI, ship)
     quit:'rs.%Next() ""
+    // an issue the SCO KPI issue step has just opened has no issueData until its process asks
     set data = {}
-    try { set data = {}.%FromJSON(rs.issueData) } catch {}
+    try { if rs.issueData '= "" set data = {}.%FromJSON(rs.issueData) } catch {}
     set issue = {"uid": (rs.uid), "status": (rs.status), "severity": (rs.severity), "description": (rs.description),
         "askedAt": (data.askedAt), "answerDue": (data.answerDue), "withSam": (data.owner = "sam")}
     if (data.askedAt '= "") && ($zconvert(rs.status, "L") '= "closed") set issue.silentHours = ##class(DockDoor.Day).Hours(data.askedAt, now) \ 1
@@ -238,20 +360,25 @@ ClassMethod DoorIssue(ship As %String, now As %String) As %DynamicObject [ Priva
     quit issue
 }
 
-/// The address of a supplier's page (the token from DockDoor.Setup.Suppliers).
-ClassMethod SupplierPage(supplierId As %String) As %String [ Private ]
-{
-    set token = $get(^DockDoor("supplier", supplierId, "token"))
-    quit $select(token '= "": "/dock-door/supplier.html?t="_token, 1: "")
-}
-
-/// GET /day — the warehouse clock and the recorded day.
+/// GET /day — the warehouse clock, the recorded day and the settings of the supplier process.
 ClassMethod DayNow() As %Status
 {
     set recorded = 0, played = 0, t = ""
     for { set t = $order(^DockDoor("recorded", t)) quit:t=""  set n = "" for { set n = $order(^DockDoor("recorded", t, n)) quit:n=""  set recorded = recorded + 1, played = played + ''$data(^DockDoor("played", t, n)) } }
     quit ..Reply(200, {"now": (##class(DockDoor.Day).Now()), "live": (''$get(^DockDoor("clock", "live"))), "started": (''$data(^DockDoor("clock"))),
-        "recordedEvents": (recorded), "played": (played), "waitingIssues": (..Count("waiting"))})
+        "recordedEvents": (recorded), "played": (played), "waitingIssues": (..Count("waiting")), "process": (##class(DockDoor.Setup).ProcessSettings())})
+}
+
+/// POST /day/process?silentMinutes=..&amp;callFirstMinutes=.. — the settings of the supplier process in the production.
+ClassMethod DayProcess() As %Status
+{
+    if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Changing the supplier process needs the resource DockDoor_Run"})
+    set silent = $get(%request.Data("silentMinutes", 1)), call = $get(%request.Data("callFirstMinutes", 1))
+    if ((silent '= "") && ((silent '? 1.5N) || (silent < 1))) || ((call '= "") && ((call '? 1.5N) || (call < 1))) {
+        quit ..Reply(400, {"reason": "badRequest", "error": "silentMinutes and callFirstMinutes are whole minutes, 1 or more"})
+    }
+    set out = ##class(DockDoor.Setup).ProcessSettings(silent, call)
+    quit ..Reply($select(out.error '= "": 500, 1: 200), out)
 }
 
 ClassMethod Count(node As %String) As %Integer [ Private ]
@@ -269,7 +396,7 @@ ClassMethod DayClock() As %Status
     quit ..Reply($select(out.error '= "": 400, 1: 200), out)
 }
 
-/// POST /day/start-over — the day from 07:00 again (DockDoor.Day.Start).
+/// POST /day/start-over — the day from 09:00 again (DockDoor.Day.Start).
 ClassMethod DayStartOver() As %Status
 {
     if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Starting the day over needs the resource DockDoor_Run"})
@@ -277,7 +404,7 @@ ClassMethod DayStartOver() As %Status
     quit ..Reply($select(out.error '= "": 400, 1: 200), out)
 }
 
-/// POST /day/recorded — replaces the recorded answers with the JSON array of the body, then the day from 07:00 again.
+/// POST /day/recorded — replaces the recorded answers with the JSON array of the body, then the day from 09:00 again.
 ClassMethod DayRecorded() As %Status
 {
     if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Changing the recorded day needs the resource DockDoor_Run"})
@@ -308,7 +435,7 @@ ClassMethod PctList(values As %DynamicArray) As %DynamicArray [ Private ]
 
 ClassMethod Reply(code As %Integer, body As %DynamicObject) As %Status
 {
-    set %response.Status = $case(code, 200: "200 OK", 400: "400 Bad Request", 403: "403 Forbidden", 404: "404 Not Found", 409: "409 Conflict", 429: "429 Too Many Requests", 503: "503 Service Unavailable", : "500 Internal Server Error")
+    set %response.Status = $case(code, 200: "200 OK", 202: "202 Accepted", 400: "400 Bad Request", 403: "403 Forbidden", 404: "404 Not Found", 409: "409 Conflict", 429: "429 Too Many Requests", 503: "503 Service Unavailable", : "500 Internal Server Error")
     write body.%ToJSON()
     quit $$$OK
 }

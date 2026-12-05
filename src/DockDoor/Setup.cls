@@ -34,22 +34,55 @@ ClassMethod Run(root As %String = "/opt/dock-door") As %Status
     quit $$$OK
 }
 
-/// The suppliers' page tokens of <var>dir</var>/suppliers.json (^DockDoor("token", token) = supplier uid) and the
-/// recorded answers of the day, <var>dir</var>/recorded-answers.json (DockDoor.Day). The recorded day begins when the
-/// container runs (DockDoor.Supplier.Timer), not in the image.
+/// The recorded answers of the day, <var>dir</var>/recorded-answers.json (DockDoor.Day). The recorded day begins when
+/// the container runs (DockDoor.Supplier.Timer), not in the image. A supplier page opens from the link of one question,
+/// made when the process asks (DockDoor.Supplier.Ask.Question), not from a token of the supplier.
 ClassMethod Suppliers(dir As %String)
 {
-    kill ^DockDoor("token"), ^DockDoor("supplier"), ^DockDoor("clock"), ^DockDoor("played")
-    set n = 0, iter = {}.%FromJSONFile(dir_"/suppliers.json").suppliers.%GetIterator()
-    while iter.%GetNext(, .s) {
-        set ^DockDoor("token", s.token) = s.id, ^DockDoor("supplier", s.id, "token") = s.token, n = n + 1
+    kill ^DockDoor("clock"), ^DockDoor("played"), ^DockDoor("question"), ^DockDoor("questionOf")
+    write "Recorded answers: ", ##class(DockDoor.Day).LoadFile(dir_"/recorded-answers.json"), !
+}
+
+/// The settings of the supplier process DockDoor.Supplier.AskProcess in the SCO production: SilentMinutes (silence
+/// before the issue goes to Sam) and CallFirstMinutes (the answer after Sam's "Call first"). With values, sets them
+/// (the production is updated; questions asked from then on use them). Returns {silentMinutes, callFirstMinutes}.
+ClassMethod ProcessSettings(silentMinutes As %String = "", callFirstMinutes As %String = "") As %DynamicObject
+{
+    set name = "DockDoor.Supplier.AskProcess", values("SilentMinutes") = silentMinutes, values("CallFirstMinutes") = callFirstMinutes
+    set prod = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction"), item = ""
+    for i = 1:1:prod.Items.Count() { if prod.Items.GetAt(i).Name = name set item = prod.Items.GetAt(i) quit }
+    quit:'$isobject(item) {"error": ("No host "_name_" in the production")}
+    set changed = 0, setting = ""
+    for {
+        set setting = $order(values(setting))
+        quit:setting=""
+        continue:(values(setting) = "")
+        set found = ""
+        for j = 1:1:item.Settings.Count() { if item.Settings.GetAt(j).Name = setting set found = item.Settings.GetAt(j) quit }
+        if '$isobject(found) set found = ##class(Ens.Config.Setting).%New(), found.Name = setting, found.Target = "Host" do item.Settings.Insert(found)
+        set found.Value = +values(setting), changed = 1
     }
-    write "Supplier pages: ", n, " tokens; recorded answers: ", ##class(DockDoor.Day).LoadFile(dir_"/recorded-answers.json"), !
+    if changed {
+        set sc = prod.%Save()
+        if $$$ISOK(sc) set sc = prod.SaveToClass()
+        if $$$ISOK(sc) set sc = ##class(Ens.Director).UpdateProduction()
+        if $$$ISERR(sc) quit {"error": ($system.Status.GetErrorText(sc))}
+    }
+    quit {"silentMinutes": (..Setting(item, "SilentMinutes", 1440)), "callFirstMinutes": (..Setting(item, "CallFirstMinutes", 120))}
+}
+
+/// A setting of a production host, else <var>default</var> (the initial value of the process property).
+ClassMethod Setting(item As Ens.Config.Item, name As %String, default As %Integer) As %Integer [ Private ]
+{
+    set value = default
+    for j = 1:1:item.Settings.Count() { if item.Settings.GetAt(j).Name = name set value = +item.Settings.GetAt(j).Value quit }
+    quit value
 }
 
 /// Web application of the supplier page API: /api/dock-door/supplier, no login (DockDoor.Supplier.Rest: the token in
-/// the address opens one supplier's trucks). Inside it every request has the application role DockDoorSupplier
-/// only: the SC database and SQL SELECT on the tables of the supplier page and of the on-time KPI; no SCO REST API.
+/// the address opens the truck of one question), and of the page's own address /dock-door/supplier/{token}
+/// (DockDoor.Supplier.Page). Inside them every request has the application role DockDoorSupplier only: the SC
+/// database and SQL SELECT on the tables of the supplier page and of the on-time KPI; no SCO REST API.
 ClassMethod CreateSupplierApp()
 {
     new $namespace
@@ -66,6 +99,12 @@ ClassMethod CreateSupplierApp()
     set props("MatchRoles") = ":"_role
     set props("Enabled") = 1
     set props("Description") = "Dock Door: the supplier page API, no login; the token in the address is the supplier"
+    set sc = ##class(Security.Applications).Create(name, .props)
+    write "Web application ", name, ": ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
+    // the address of the page of one question, /dock-door/supplier/{token}: the page file, the same role
+    set name = "/dock-door/supplier", props("DispatchClass") = "DockDoor.Supplier.Page"
+    set props("Description") = "Dock Door: the supplier page of one question, no login (the page file; its API checks the token)"
+    if ##class(Security.Applications).Exists(name) do ##class(Security.Applications).Delete(name)
     set sc = ##class(Security.Applications).Create(name, .props)
     write "Web application ", name, ": ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
     set $namespace = "SC"
@@ -151,7 +190,7 @@ ClassMethod CreateSam(password As %String)
     set $namespace = "SC"
     // the tables of the dashboard KPIs, of the next-expiring lot and of the trucks that missed their window
     set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.Product, SC_Data.ProductInventory, SC_Data.Issue,"
-        _" SC_Data.SupplyShipment, SC_Data.SupplyShipmentLine, SC_Data.SupplierAnswer,"
+        _" SC_Data.SupplyShipment, SC_Data.SupplyShipmentLine, SC_Data.SupplierAnswer, SC_Data.DoorOrder,"
         _" SC_Core_Analytics_KPI.KpiDefinition, SC_Core_Analytics_KPI.DeepseeKpiSpec, SC_Core_Analytics_KPI.KpiDimension TO DockDoorSam")
     write "SQL SELECT for DockDoorSam: ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
 }

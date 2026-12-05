@@ -2,8 +2,8 @@
 Class DockDoor.Supplier.AnswerRequest Extends Ens.Request
 {
 
-/// The supplier of the page the answer came from; "" on the recorded day (the supplier of the truck).
-Property supplierId As %String;
+/// The question (issue uid) of the link the answer came from; "" on the recorded day (the open issue of the truck).
+Property question As %String;
 
 /// The answer as JSON: shipmentId, newDate, lines.
 Property body As %String(MAXLEN = "");

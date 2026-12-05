@@ -1,10 +1,11 @@
 """The supplier's answer: a truck that missed its delivery window gets a SupplierOwesDate issue from the SCO KPI issue
-step (KPI MissedWindows); the process AskProcess in the SCO production asks the supplier on his page, hands the issue
-over to Sam after 24 hours of silence on the warehouse clock, and closes it with the supplier's name when he answers;
-the answer writes the new date into the SCO supply shipment. The expected trucks and windows come from
-tests/gate_numbers.py (the CSV files, without IRIS), the tokens and the recorded answers from data/gate/. Everything
-is read back from SCO itself: its REST API for issues, supply shipments, KPI values and the objects SupplierAnswer
-and LineNotice. The run ends with the recorded day of data/gate/ begun again (the state after ./setup.sh)."""
+step (KPI MissedWindows); the process AskProcess in the SCO production asks the supplier on the page of the issue's
+own link (17:00 of the last day of the window), hands the issue over to Sam after 24 hours of silence on the
+warehouse clock, and closes it with the supplier's name when he answers; the answer writes the new date into the SCO
+supply shipment. The expected trucks and windows come from tests/gate_numbers.py (the CSV files, without IRIS), the
+recorded answers from data/gate/, the links of the questions from Sam's API. Everything is read back from SCO itself:
+its REST API for issues, supply shipments, KPI values and the objects SupplierAnswer and LineNotice. The run ends with
+the recorded day of data/gate/ begun again (the state after ./setup.sh)."""
 import datetime
 import json
 import os
@@ -35,17 +36,22 @@ def sco_ts(day_time):
     return day_time.replace(" ", "T") + "Z"
 
 
+def questions(t):
+    """{shipmentId: token of the link of its question, /dock-door/supplier/<token>} for the missed trucks, from Sam's API."""
+    _, sam = t.call("/api/dock-door/door/missing")
+    return {x["shipmentId"]: x["supplierPage"].rsplit("/", 1)[1] for x in sam.get("missing", []) if x.get("supplierPage")}
+
+
 def run(t):
     with open(os.path.join(ROOT, "data", "gate", "suppliers.json")) as f:
         suppliers = json.load(f)["suppliers"]
     with open(os.path.join(ROOT, "data", "gate", "recorded-answers.json")) as f:
         recorded = json.load(f)["answers"]
-    token = {s["id"]: s["token"] for s in suppliers}
     name = {s["id"]: s["name"] for s in suppliers}
     gate = gate_numbers.compute(gate_numbers.dataset_dir(), t.as_of)
     missed = {x["shipmentId"]: x for x in gate["trucks"] if x["status"] == "missed"}
     eta = {r["ID"]: r["ETA"] for r in t.csv("supplyShipments.csv")}
-    morning = t.as_of + " 07:00:00"
+    morning = t.as_of + " 09:00:00"
 
     def issues():
         status, body = t.call("/api/SC/scdata/v1/issues?triggerObjectId=" + KPI)
@@ -64,12 +70,12 @@ def run(t):
     day, _ = wait(lambda: (lambda d: d if d.get("started") else None)(t.get("/api/dock-door/day")), timeout=90, step=1)
     t.check("door: the recorded day has begun", True, bool(day))
 
-    # the recorded day from 07:00 again (the answers of data/gate/ recorded-answers.json before it played)
+    # the recorded day from 09:00 again (the answers of data/gate/ recorded-answers.json up to it played)
     status, start = t.call("/api/dock-door/day/start-over", method="POST")
-    t.check("door: start over answers 200 at 07:00", (200, morning), (status, start.get("now") if isinstance(start, dict) else None))
+    t.check("door: start over answers 200 at 09:00", (200, morning), (status, start.get("now") if isinstance(start, dict) else None))
     early = {a["shipmentId"]: a for a in recorded if a["answeredAt"] <= morning}
     got, took = wait(lambda: settled(set(early)))
-    t.timing("door: start over -> every issue asked and the answers before 07:00 closed", took, 20)
+    t.timing("door: start over -> every issue asked and the answers by 09:00 closed", took, 20)
 
     # the SCO KPI issue step: one issue for each truck that missed its window (tests/gate_numbers.py), on the shipment
     t.check("door: {} trucks missed their window on {} (gate numbers, the 16 of the plan)".format(len(missed), t.as_of), 16, len(missed))
@@ -77,19 +83,19 @@ def run(t):
                 {s: ("SupplyShipment", CATEGORY) for s in missed},
                 {i["impactedObjectId"]: (i.get("impactedObjectType"), i.get("issueCategory")) for i in (got or [])})
     wait(lambda: kpi() == len(missed) - len(early), timeout=15)
-    t.check("door: KPI {} = missed trucks without an answer by 07:00".format(KPI), len(missed) - len(early), kpi())
+    t.check("door: KPI {} = missed trucks without an answer by 09:00".format(KPI), len(missed) - len(early), kpi())
     by = {i["impactedObjectId"]: i for i in (got or [])}
-    t.check_map("door: answers recorded before 07:00 closed their issues with the supplier's name, the new date in the SCO shipment",
+    t.check_map("door: answers recorded by 09:00 closed their issues with the supplier's name, the new date in the SCO shipment",
                 {s: ("closed", "bpl", a["supplier"], sco_ts(a["newDate"] + " 09:00:00")) for s, a in early.items()},
                 {s: (by.get(s, {}).get("status"), by.get(s, {}).get("resolutionType"), by.get(s, {}).get("resolutionUser"),
                      t.get("/api/SC/scdata/v1/supplyshipments/" + s).get("estimatedTimeOfArrival")) for s in early})
 
-    # silence: asked when the window closed (the start of the next day), due 24 hours later, on the warehouse clock
+    # silence: asked when the window closed (17:00 of its last day), due 24 hours later, on the warehouse clock
     def asked_at(x):
-        return (datetime.date.fromisoformat(x["windowEnd"]) + datetime.timedelta(days=1)).isoformat() + " 00:00:00"
+        return x["windowEnd"] + " 17:00:00"
 
     def due(x):
-        return (datetime.date.fromisoformat(x["windowEnd"]) + datetime.timedelta(days=2)).isoformat() + " 00:00:00"
+        return (datetime.date.fromisoformat(x["windowEnd"]) + datetime.timedelta(days=1)).isoformat() + " 17:00:00"
 
     def with_sam(i):
         data = json.loads(i.get("issueData") or "{}")
@@ -103,13 +109,14 @@ def run(t):
                 {s: (asked_at(x), due(x)) for s, x in missed.items()},
                 {s: (lambda d: (d.get("askedAt"), d.get("answerDue")))(json.loads(by.get(s, {}).get("issueData") or "{}")) for s in missed})
 
-    # the supplier page, no login: only his trucks; his on-time count and place from the SCO KPI
+    # the supplier page, no login, from the link of the truck's question: that one truck; his on-time count and place
+    # from the SCO KPI
     live = sorted(open_now.values(), key=lambda x: (x["windowEnd"], x["shipmentId"]))[0]
     sup = live["supplierId"]
-    status, page = t.call(SUPPLIER + token[sup], auth=False)
-    mine = sorted(x["shipmentId"] for x in gate["trucks"] if x["supplierId"] == sup)
-    t.check("door: supplier page without a login: his trucks in transit, nobody else's", (200, mine),
-            (status, sorted(x["shipmentId"] for x in page.get("trucks", [])) if isinstance(page, dict) else None))
+    token = questions(t)
+    status, page = t.call(SUPPLIER + token[live["shipmentId"]], auth=False)
+    t.check("door: supplier page without a login: the one truck of its question", (200, live["shipmentId"]),
+            (status, page.get("truck", {}).get("shipmentId")) if isinstance(page, dict) else status)
     rows = {s["id"]: s for s in gate["suppliers"]}
     place = 1 + sum(1 for s in gate["suppliers"] if s["onTime"] / s["delivered"] > rows[sup]["onTime"] / rows[sup]["delivered"])
     t.check("door: supplier page: his on-time count and place among the six (SCO KPI SupplierOnTimeDelivery)",
@@ -117,22 +124,24 @@ def run(t):
             (page.get("supplier", {}).get("name"), page.get("onTime", {}).get("onTime"), page.get("onTime", {}).get("delivered"),
              page.get("onTime", {}).get("place"), page.get("onTime", {}).get("of"), page.get("usualDelayDays")))
     t.check("door: supplier page: the truck that missed its window shows as missed with its issue",
-            ("Missed", live["windowEnd"]),
-            next(((x.get("state"), x.get("windowEnd")) for x in page.get("trucks", []) if x["shipmentId"] == live["shipmentId"]), None))
+            ("Missed", live["windowEnd"]), (page.get("truck", {}).get("state"), page.get("truck", {}).get("windowEnd")))
 
-    # protection: unknown link, a truck of another supplier, no SCO API, no Sam API, bad dates and lines
-    other = next(s for s in sorted(token) if s != sup)
+    # protection: unknown link, the supplier's old link, a truck of another supplier, no SCO API, no Sam API, bad dates
+    # and lines
+    other_q = next(s for s in sorted(open_now) if open_now[s]["supplierId"] != sup)
+    other = open_now[other_q]["supplierId"]
     other_truck = next(x["shipmentId"] for x in gate["trucks"] if x["supplierId"] == other)
-    answer = SUPPLIER + token[sup] + "/answer"
-    t.check("door: an unknown link: 403", 403, t.call(SUPPLIER + "0" * 32, auth=False)[0])
+    answer = SUPPLIER + token[live["shipmentId"]] + "/answer"
+    t.check("door: an unknown link, and the supplier's own token of data/gate/suppliers.json: 403 each", [403, 403],
+            [t.call(SUPPLIER + "0" * 32, auth=False)[0], t.call(SUPPLIER + next(s["token"] for s in suppliers if s["id"] == sup), auth=False)[0]])
     t.check("door: another supplier's truck with this link: 403", 403,
             t.call(answer, auth=False, method="POST", body={"shipmentId": other_truck, "newDate": t.as_of})[0])
-    t.check("door: a truck of this supplier with another supplier's link: 403", 403,
-            t.call(SUPPLIER + token[other] + "/answer", auth=False, method="POST", body={"shipmentId": live["shipmentId"], "newDate": t.as_of})[0])
+    t.check("door: this truck with the link of another supplier's question: 403", 403,
+            t.call(SUPPLIER + token[other_q] + "/answer", auth=False, method="POST", body={"shipmentId": live["shipmentId"], "newDate": t.as_of})[0])
     t.check("door: no login: the SCO REST API and Sam's API answer 401", (401, 401),
             (t.call("/api/SC/scdata/v1/supplyshipments/" + live["shipmentId"], auth=False)[0], t.call("/api/dock-door/door/missing", auth=False)[0]))
     day0 = datetime.date.fromisoformat(t.as_of)
-    lines = next(x["lines"] for x in page["trucks"] if x["shipmentId"] == live["shipmentId"])
+    lines = page["truck"]["lines"]
     t.check("door: a new date before today, more than 30 days ahead, a line of another truck: 400 each", [400, 400, 400], [
         t.call(answer, auth=False, method="POST", body={"shipmentId": live["shipmentId"], "newDate": str(day0 - datetime.timedelta(days=1))})[0],
         t.call(answer, auth=False, method="POST", body={"shipmentId": live["shipmentId"], "newDate": str(day0 + datetime.timedelta(days=31))})[0],
@@ -174,10 +183,11 @@ def run(t):
             sorted((l["lineId"], exp) for l in lines),
             sorted((x.get("supplyShipmentLineId"), str(x.get("expirationDate"))[:10]) for x in notices) if isinstance(notices, list) else notices)
     _, sam = t.call("/api/dock-door/door/missing", auth=("sam", os.environ.get("SAM_PASSWORD") or "dockdoor"))
-    t.check("door: Sam's list of missed trucks: no longer has the truck, has the answer",
-            (False, True),
-            (live["shipmentId"] in [x["shipmentId"] for x in sam.get("missing", [])],
-             live["shipmentId"] in [x["shipmentId"] for x in sam.get("answered", [])]) if isinstance(sam, dict) else sam)
+    t.check("door: Sam's list of missing trucks: the truck moved to the end, answered, with the new date; the answer in the answers",
+            (live["shipmentId"], "answered", new_date, True),
+            (lambda last: (last.get("shipmentId"), (last.get("process") or {}).get("state"), (last.get("answer") or {}).get("newDate"),
+                           live["shipmentId"] in [x["shipmentId"] for x in sam.get("answered", [])]))((sam.get("missing") or [{}])[-1])
+            if isinstance(sam, dict) else sam)
 
     # the recorded day goes on: the next recorded answer arrives by itself when the clock passes its time
     nxt = next(a for a in sorted(recorded, key=lambda a: a["answeredAt"]) if a["answeredAt"] > morning)
@@ -208,7 +218,8 @@ def run(t):
             len(missed) + len(closing_today), len(got or []))
 
     # rate limit: more than 30 requests a minute from one link get 429
-    rate = next(s for s in sorted(token) if s not in (sup, other))
+    token = questions(t)
+    rate = next(s for s in sorted(token) if s not in (live["shipmentId"], other_q))
     codes = [t.call(SUPPLIER + token[rate], auth=False)[0] for _ in range(31)]
     first = codes.index(429) if 429 in codes else None
     t.check("door: more than 30 requests a minute from one link: 429, 200 before it", (True, True),

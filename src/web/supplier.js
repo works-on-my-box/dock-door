@@ -1,10 +1,13 @@
-// Dock Door: the supplier page. The token of the link (?t=...) is the supplier: GET /api/dock-door/supplier/<token>
-// gives his on-time count, his place among the suppliers and his trucks in transit; the form of a truck sends his
-// new date and the expiration date of each line with POST .../answer. No login. Every value goes into the page as
-// text (textContent, new elements).
+// Dock Door: the supplier page of one question. The token of the link (/dock-door/supplier/<token>, or ?t=<token>)
+// is one question of the warehouse about one truck: GET /api/dock-door/supplier/<token> gives the question, the supplier's on-time count and place
+// and that truck; the form sends one date with POST .../answer - the new date of a truck that missed its window, or
+// the replacement date of a line the warehouse turned back. The expiration dates of the lines are an optional
+// folded block, filled in from the supplier's notice. Once the question is answered the page is read-only. No
+// login. Every value goes into the page as text (textContent, new elements).
 "use strict";
 (function () {
-  const token = new URLSearchParams(location.search).get("t") || "";
+  const inPath = location.pathname.match(/\/dock-door\/supplier\/([0-9A-Za-z]+)$/);
+  const token = inPath ? inPath[1] : (new URLSearchParams(location.search).get("t") || "");
   const API = "/api/dock-door/supplier/" + encodeURIComponent(token);
   const $ = id => document.getElementById(id);
   function el(tag, cls, ...kids) {
@@ -21,6 +24,7 @@
   const asDate = iso => new Date(String(iso).slice(0, 10) + "T00:00:00Z");
   const dm = iso => iso ? DAYS[asDate(iso).getUTCDay()] + " " + asDate(iso).getUTCDate() + " " + MONTHS[asDate(iso).getUTCMonth()] : "-";
   const hm = ts => ts ? String(ts).slice(11, 16) : "";
+  const dmhm = ts => ts ? dm(ts) + " " + hm(ts) : "-";
 
   function call(path, method, body) {
     const headers = body === undefined ? {} : {"Content-Type": "application/json"};
@@ -45,6 +49,7 @@
   function render(d, note) {
     $("error").hidden = true;
     $("who").textContent = d.supplier.name;
+    const q = d.question;
     const score = [];
     if (d.onTime) {
       score.push(el("div", "tile", "Your deliveries on time", el("b", null, d.onTime.onTime + " of " + d.onTime.delivered),
@@ -52,60 +57,85 @@
     }
     score.push(el("div", "tile", "Your usual delay", el("b", null, d.usualDelayDays + (d.usualDelayDays === 1 ? " day" : " days")),
       el("small", null, "4 of 5 of your trucks came no later than this")));
-    const missed = d.trucks.filter(t => t.state === "Missed");
-    score.push(el("div", "tile", "Trucks past their window", el("b", null, missed.length),
-      el("small", null, missed.length ? "the warehouse needs a new date" : "nothing is overdue")));
+    score.push(q.readOnly
+      ? el("div", "tile", "This question", el("b", null, "Answered"), el("small", null, "by " + (q.closedBy || "-") + ", " + dmhm(q.closedAt)))
+      : el("div", "tile", "Answer by", el("b", null, dmhm(q.answerDue)), el("small", null, q.withSam ? "late: the warehouse manager has it now" : "warehouse time " + dmhm(d.now))));
     $("score").replaceChildren(...score);
-    $("rules").textContent = "Warehouse time " + dm(d.now) + " " + hm(d.now) + ". A new date is a day from " + dm(d.rules.newDateFrom) +
-      " to " + dm(d.rules.newDateTo) + "; the expiration date of each line tells the warehouse how fresh the lot is before the truck comes.";
-    const list = d.trucks.slice().sort((a, b) => (b.state === "Missed") - (a.state === "Missed"));
-    $("trucks").replaceChildren(el("h2", null, "Your trucks on the way (" + d.trucks.length + ")"), ...list.map(t => truck(t, d.rules, note)));
+    $("question").replaceChildren(...questionText(d));
+    $("trucks").replaceChildren(d.truck ? truck(d, note) : el("p", "warn", "The truck of this question is no longer on the way."));
     $("page").hidden = false;
   }
 
+  function questionText(d) {
+    const q = d.question, t = d.truck || {}, out = [];
+    if (q.reason === "refused line") {
+      out.push(el("p", null, "The warehouse turned back " + q.line.quantity + " " + q.line.name + " of truck " + String(t.shipmentId || "").slice(0, 8) +
+        " at the door (" + dmhm(q.line.orderedAt) + "): the lot would not keep long enough to ship to the stores. When can you replace it?"));
+    } else {
+      // the promise and the window the question was asked about (an answer moves the truck's own)
+      out.push(el("p", null, "Truck " + String(t.shipmentId || "").slice(0, 8) + " was promised " + dm(q.promised || t.promised) + "; its window closed " +
+        dm(q.windowEnd || t.windowEnd) + ". The warehouse asked you on " + dmhm(q.askedAt) + " for a new date."));
+    }
+    if (q.calledFirstAt) out.push(el("p", "warn", "The warehouse manager called you first at " + hm(q.calledFirstAt) + ": please answer by " + dmhm(q.answerDue) + "."));
+    else if (q.withSam && !q.readOnly) out.push(el("p", "warn", "No answer in time: the warehouse manager has it now. You can still answer here."));
+    if (q.readOnly) out.push(el("p", "done", q.note || ("Answered by " + q.closedBy + ".")));
+    return out;
+  }
+
+  function truck(d, note) {
+    const t = d.truck, q = d.question, rules = d.rules, refused = q.reason === "refused line";
+    const box = el("div", "truck" + (t.state === "Missed" || refused ? " missed" : ""));
+    box.append(el("h3", null, "Truck " + t.shipmentId.slice(0, 8), el("span", "state", stateText(t))));
+    const what = t.lines.map(l => l.quantity + " " + l.name + (l.expirationDate ? " (expires " + dm(l.expirationDate) + ")" : "")).join(", ");
+    box.append(el("div", "note", "Promised " + dm(t.promised) + ", expected " + dm(t.eta) + ". " + what));
+    if (!q.readOnly) box.append(form(t, rules, refused));
+    if (note) box.append(el("div", "done", note));
+    return box;
+  }
+
   function stateText(t) {
-    if (t.state === "Missed") return "window closed " + dm(t.windowEnd) + " - the warehouse is waiting for your new date";
+    if (t.state === "Arrived") return "arrived " + dm(t.arrived);
+    if (t.state === "Missed") return "window closed " + dm(t.windowEnd);
     if (t.state === "In window") return "due now, window until " + dm(t.windowEnd);
     return "due " + dm(t.promised) + " to " + dm(t.windowEnd);
   }
 
-  function truck(t, rules, note) {
-    const box = el("div", "truck" + (t.state === "Missed" ? " missed" : ""));
-    box.append(el("h3", null, "Truck " + t.shipmentId.slice(0, 8), el("span", "state", stateText(t))));
-    const what = t.lines.map(l => l.quantity + " " + l.name + (l.expirationDate ? " (expires " + dm(l.expirationDate) + ")" : "")).join(", ");
-    box.append(el("div", "note", "Promised " + dm(t.promised) + ", expected " + dm(t.eta) + ". " + what));
-    if (t.issue && t.issue.status === "closed" && t.issue.closedBy) box.append(el("div", "note", "Answered by " + t.issue.closedBy + "."));
-    else if (t.issue && t.issue.withSam) box.append(el("div", "warn", "No answer for 24 hours: the warehouse manager has it now."));
-    const form = el("form", "answer");
+  // one date; for a truck the expiration dates of its lines are an optional folded block, filled in from the notice
+  function form(t, rules, refused) {
+    const f = el("form", "answer");
     const date = el("input");
     date.type = "date";
     date.required = true;
     date.min = rules.newDateFrom;
     date.max = rules.newDateTo;
-    form.append(el("label", null, "New date", date));
-    const lines = t.lines.map(l => {
-      const exp = el("input");
-      exp.type = "date";
-      exp.min = rules.expirationFrom;
-      if (l.expirationDate) exp.value = l.expirationDate;
-      form.append(el("label", null, l.name + " expires", exp));
-      return [l.lineId, exp];
-    });
-    const send = el("button", null, "Send new date");
+    const send = el("button", null, refused ? "Send replacement date" : "Send new date");
     send.type = "submit";
-    form.append(send);
-    form.addEventListener("submit", e => {
+    f.append(el("div", "one", el("label", null, refused ? "Replacement date" : "New date", date), send));
+    let lines = [];
+    if (!refused && t.lines.length) {
+      const more = el("details", "lines", el("summary", null, "Expiration dates of the lines (optional)"));
+      lines = t.lines.map(l => {
+        const exp = el("input");
+        exp.type = "date";
+        exp.min = rules.expirationFrom;
+        if (l.expirationDate) exp.value = l.expirationDate;
+        more.append(el("label", null, l.quantity + " " + l.name, exp));
+        return [l, exp];
+      });
+      f.append(more);
+    }
+    f.addEventListener("submit", e => {
       e.preventDefault();
       send.disabled = true;
-      const body = {shipmentId: t.shipmentId, newDate: date.value,
-        lines: lines.filter(([, x]) => x.value).map(([lineId, x]) => ({lineId: lineId, expirationDate: x.value}))};
+      // only the dates the supplier changed from the notice go with the answer
+      const body = {newDate: date.value,
+        lines: lines.filter(([l, x]) => x.value && x.value !== l.expirationDate).map(([l, x]) => ({lineId: l.lineId, expirationDate: x.value}))};
       call("/answer", "POST", body)
-        .then(a => load({shipmentId: t.shipmentId, text: "Thank you. The warehouse now expects truck " + t.shipmentId.slice(0, 8) + " on " + dm(a.newEta) + "."}))
+        .then(a => load(refused ? "Thank you. The warehouse expects the replacement on " + dm(a.replacementDate) + "."
+          : "Thank you. The warehouse now expects truck " + t.shipmentId.slice(0, 8) + " on " + dm(a.newEta) + "."))
         .catch(err => { send.disabled = false; showError(err.message); });
     });
-    box.append(form);
-    if (note && note.shipmentId === t.shipmentId) box.append(el("div", "done", note.text));
-    return box;
+    return f;
   }
 
   if (!token) showError("This page opens from the link the warehouse sent you.");

@@ -1,0 +1,13 @@
+{
+  "objectName": "DoorOrder",
+  "description": "Sam's order for one line of a supply shipment from the supplier's notice, before the truck is unloaded, refuse at the door (the line is turned back and the supplier owes a replacement date) or take",
+  "attributes": [
+    { "name": "supplyShipmentId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment" },
+    { "name": "supplyShipmentLineId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment line" },
+    { "name": "productId", "dataType": "String", "required": 0, "description": "Item of the line" },
+    { "name": "samOrder", "dataType": "String", "required": 1, "description": "The order, refuse at the door or take" },
+    { "name": "orderedBy", "dataType": "String", "required": 1, "description": "Who gave the order" },
+    { "name": "orderedAt", "dataType": "DateTime", "required": 1, "description": "When the order was given, warehouse time" },
+    { "name": "issueId", "dataType": "String", "required": 0, "description": "uid of the SupplierOwesDate issue a refusal opened (the supplier owes the replacement date)" }
+  ]
+}

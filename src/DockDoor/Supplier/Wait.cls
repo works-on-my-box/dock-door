@@ -31,6 +31,7 @@ Method OnWait(request As DockDoor.Supplier.WaitRequest, Output response As DockD
 Method OnCheck(request As DockDoor.Supplier.CheckRequest, Output response As Ens.Response) As %Status
 {
     if request.refresh do ##class(DockDoor.Supplier.Window).Refresh()
+    if request.start && 'request.refresh do ##class(DockDoor.Supplier.Window).StartAnalyses()
     do ..Release()
     quit $$$OK
 }

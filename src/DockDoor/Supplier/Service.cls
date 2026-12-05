@@ -10,7 +10,7 @@ Class DockDoor.Supplier.Service Extends Ens.BusinessService
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
     if pInput.%IsA("DockDoor.Supplier.AnswerRequest") {
-        set result = ##class(DockDoor.Supplier.Ask).Record(pInput.supplierId, {}.%FromJSON(pInput.body), pInput.source, pInput.at)
+        set result = ##class(DockDoor.Supplier.Ask).Record(pInput.question, {}.%FromJSON(pInput.body), pInput.source, pInput.at)
         set pOutput = ##class(DockDoor.Supplier.AnswerResponse).%New()
         set pOutput.code = result.code, pOutput.body = result.body.%ToJSON()
         quit:(result.code '= 200) $$$OK
@@ -22,25 +22,27 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
     quit $$$ERROR($$$GeneralError, "not an answer or a check")
 }
 
-/// A supplier's answer through the service: {code, body}.
-ClassMethod Answer(supplierId As %String, body As %DynamicObject, source As %String, at As %String) As %DynamicObject
+/// A supplier's answer through the service: {code, body}. <var>question</var>: the issue uid of the link, "" on the
+/// recorded day.
+ClassMethod Answer(question As %String, body As %DynamicObject, source As %String, at As %String) As %DynamicObject
 {
     set sc = ##class(Ens.Director).CreateBusinessService("DockDoor.Supplier.Service", .service)
     if $$$ISERR(sc) quit {"code": 503, "body": {"error": ("The supplier service is not running: "_$system.Status.GetErrorText(sc))}}
     set request = ##class(DockDoor.Supplier.AnswerRequest).%New()
-    set request.supplierId = supplierId, request.body = body.%ToJSON(), request.source = source, request.at = at
+    set request.question = question, request.body = body.%ToJSON(), request.source = source, request.at = at
     set sc = service.ProcessInput(request, .response)
     if $$$ISERR(sc) || '$isobject($get(response)) quit {"code": 500, "body": {"error": ($system.Status.GetErrorText(sc))}}
     quit {"code": (response.code), "body": ({}.%FromJSON(response.body))}
 }
 
-/// Asks the operation Wait to look at every waiting issue (refresh: read the windows again first).
-ClassMethod Check(refresh As %Boolean = 0, reason As %String = "") As %Status
+/// Asks the operation Wait to look at every waiting issue (refresh: read the windows again first; start: start the
+/// process of every door issue that has none).
+ClassMethod Check(refresh As %Boolean = 0, reason As %String = "", start As %Boolean = 0) As %Status
 {
     set sc = ##class(Ens.Director).CreateBusinessService("DockDoor.Supplier.Service", .service)
     quit:$$$ISERR(sc) sc
     set check = ##class(DockDoor.Supplier.CheckRequest).%New()
-    set check.refresh = refresh, check.reason = reason
+    set check.refresh = refresh, check.reason = reason, check.start = start
     quit service.ProcessInput(check)
 }
 
