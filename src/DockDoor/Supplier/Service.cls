@@ -3,7 +3,8 @@
 /// (DockDoor.Supplier.Ask.Record: the new date of the supply shipment, the answer, the line notices) and sends the
 /// operation Wait a CheckRequest with refresh: the windows are read again (the truck leaves the missed ones) and the
 /// process waiting on the truck's issue gets the answer and closes the issue. A CheckRequest given to the service is
-/// passed on as it is. No adapter: Answer and Check hand their input to it with Ens.Director.CreateBusinessService.
+/// passed on as it is, and so is an issue analysis to run (to SCO's runner, Run). No adapter: Answer, Check and Run
+/// hand their input to it with Ens.Director.CreateBusinessService.
 Class DockDoor.Supplier.Service Extends Ens.BusinessService
 {
 
@@ -19,7 +20,25 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
         quit ..SendRequestAsync("DockDoor.Supplier.Wait", check)
     }
     if pInput.%IsA("DockDoor.Supplier.CheckRequest") quit ..SendRequestAsync("DockDoor.Supplier.Wait", pInput)
-    quit $$$ERROR($$$GeneralError, "not an answer or a check")
+    if pInput.%IsA("SC.Core.BP.Message.RunIssueAnalysisRequest") quit ..SendRequestAsync(..#RUNNER, pInput)
+    quit $$$ERROR($$$GeneralError, "not an answer, a check or an issue analysis to run")
+}
+
+/// SCO's runner of the issue analyses in its production.
+Parameter RUNNER = "Run Issue Analysis";
+
+/// Hands the queued issue analysis of an issue (<var>issueRowId</var>, the row ID of SC_Data.Issue) to SCO's runner
+/// at once, as SCO's own queue does one a second: only while the analysis is still queued (status created).
+ClassMethod Run(issueRowId As %String) As %Status
+{
+    set status = ""
+    &sql(SELECT TOP 1 status INTO :status FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueRowId ORDER BY ID DESC)
+    quit:((SQLCODE '= 0) || (status '= "created")) $$$OK
+    set sc = ##class(Ens.Director).CreateBusinessService("DockDoor.Supplier.Service", .service)
+    quit:$$$ISERR(sc) sc
+    set request = ##class(SC.Core.BP.Message.RunIssueAnalysisRequest).%New()
+    set request.issueId = issueRowId
+    quit service.ProcessInput(request)
 }
 
 /// A supplier's answer through the service: {code, body}. <var>question</var>: the issue uid of the link, "" on the

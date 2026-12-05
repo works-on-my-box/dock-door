@@ -25,12 +25,19 @@ Parameter ZONES = "dock,dry,main";
 Method OnEvent(request As DockDoor.Gate.EventRequest, Output response As DockDoor.Gate.EventResponse) As %Status
 {
     set response = ##class(DockDoor.Gate.EventResponse).%New()
+    // the recorded day played from here goes straight to Arrival and Move (DockDoor.Day.PlayDoor), not to this queue
+    new %DockDoorGate
+    set %DockDoorGate = 1
     try {
         set body = {}.%FromJSON(request.body)
         if request.kind = "arrival" {
             set result = ..Arrival(body, request.by)
         } elseif request.kind = "move" {
             set result = ..Move(body, request.by)
+        } elseif request.kind = "start-over" {
+            // the day again, one at a time with the scans and in the production (POST /demo/start-over, Sam's login)
+            set out = ##class(DockDoor.Day).Start()
+            set result = {"code": ($select(out.error '= "": 409, 1: 200)), "body": (out)}
         } else {
             set result = ..Error(400, "badRequest", "A scan is an arrival or a move")
         }
@@ -102,13 +109,15 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
     }
     if bad quit ..Error(400, "badLine", "Each line needs a zone (dock, dry or main), a label date like 2027-01-20 and a lot number of up to 64 characters")
 
-    // the warehouse clock follows the door: an arrival later than the clock moves it there (the recorded events
-    // before it are played, DockDoor.Day.Advance)
+    // the warehouse clock follows the door: an arrival later than the clock moves it there, and the recorded day up
+    // to it is played first (DockDoor.Day.Advance: the answers, the arrivals and moves of the door's records)
     set clock = ""
     if '$get(^DockDoor("clock", "live")) && (at ] ##class(DockDoor.Day).Now()) {
-        set moved = ##class(DockDoor.Day).Advance(at)
+        set moved = ##class(DockDoor.Day).Advance(at, "arrival "_ship)
         if moved.error '= "" quit ..Error(409, "clock", moved.error)
-        set clock = {"from": (moved.from), "now": (moved.now), "played": (moved.played.%Size())}
+        set events = [], iter = moved.played.%GetIterator()
+        while iter.%GetNext(, .p) { do events.%Push({"time": (p.time), "kind": (p.kind), "shipmentId": (p.shipmentId), "lotNumber": (p.lotNumber), "code": (p.code)}) }
+        set clock = {"from": (moved.from), "now": (moved.now), "played": (moved.played.%Size()), "events": (events)}
     }
 
     // what SCO answers before
@@ -211,7 +220,7 @@ ClassMethod Move(body As %DynamicObject, by As %String) As %DynamicObject
         "sco": {"before": (before), "after": (before), "read": ("/api/SC/scdata/v1/productinventories/"_lot)}}
     quit:(to = from) {"code": 200, "body": (out)}
     if '$get(^DockDoor("clock", "live")) && (at ] ##class(DockDoor.Day).Now()) {
-        set moved = ##class(DockDoor.Day).Advance(at)
+        set moved = ##class(DockDoor.Day).Advance(at, "move "_lot)
         if moved.error '= "" quit ..Error(409, "clock", moved.error)
     }
     set err = ""

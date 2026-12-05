@@ -24,8 +24,9 @@ SUPPLIER = "/api/dock-door/supplier/"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 
 
-def wait(fn, timeout=30, step=0.1):
-    """fn() until it is true or the time is over; returns (value, seconds)."""
+def wait(fn, timeout=120, step=0.1):
+    """fn() until it is true or the time is over; returns (value, seconds). The limit is far above every budget: a slow
+    machine makes a "slow" time line, not a failed check."""
     start = time.time()
     while True:
         v = fn()

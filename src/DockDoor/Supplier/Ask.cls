@@ -73,13 +73,14 @@ ClassMethod Page(uid As %String) As %String
 /// The issue as the process starts on it: its category and text, the time the supplier was asked and the time his
 /// answer is due (<var>silentMinutes</var> later), and the link of the question. A truck that missed its window: asked
 /// at ASKHOUR of the last day of the window. A line turned back at the door: asked at the moment of Sam's order.
-/// Returns the due time ("" without the issue).
+/// An issue already asked (a second run of its analysis) is left as it is. Returns the due time ("" without the issue).
 ClassMethod Open(uid As %String, process As %String = "", silentMinutes As %Integer = 1440) As %String
 {
     set id = ..IssueId(uid)
     quit:(id = "") ""
     set issue = ##class(SC.Data.Issue).%OpenId(id, 4)
     set data = ..Data(issue), w = "DockDoor.Supplier.Window"
+    quit:(data.askedAt '= "") $select(data.owner = "sam": "", 1: data.answerDue)
     if issue.triggerObjectId = ..#ORDERS {
         set line = issue.impactedObjectId, ship = "", product = "", qty = ""
         &sql(SELECT l.supplyShipmentId, %EXACT(p.name), l.quantityShipped INTO :ship, :product, :qty

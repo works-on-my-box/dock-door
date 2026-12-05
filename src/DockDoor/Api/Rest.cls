@@ -27,9 +27,14 @@
 /// counted in SCO (DockDoor.Door.Cost): on paper and usable after today's trucks against the lower threshold, the
 /// other trucks on the way with the item, the replacement not before asOf plus the supplier's lead time, the answer of
 /// lots/next for the item and the task 4 KPI of stock that cannot ship if the line is taken; and Sam's order on it.
+/// POST /demo/start-over — Sam's "Start over": the morning again, 09:00 and its own numbers, answered only once the
+/// supplier process has caught up with the clock (DockDoor.Day.Settled), within START seconds; the gatekeeper of the
+/// online demo calls it, with Sam's login, before it gives a seat to the next visitor. 503 when the morning is not
+/// ready by then.
 /// GET /day — the warehouse clock, the recorded day and the settings of the supplier process. Needing the resource
-/// DockDoor_Run (not Sam's): POST /day/clock?to=2026-12-11T09:30 — the clock forward, playing the recorded events up
-/// to that time; POST /day/start-over — the day from 09:00 again; POST /day/recorded — new recorded answers (a JSON
+/// DockDoor_Run (not Sam's): POST /day/clock?to=2026-12-11T09:30[&amp;door=1] — the clock forward, playing the recorded
+/// answers up to that time; with door=1 also the door's records of the day (the arrivals and moves of
+/// data/gate/day.json), else these are skipped; POST /day/start-over — the day from 09:00 again; POST /day/recorded — new recorded answers (a JSON
 /// array), then the day from 09:00 again; POST /day/process?silentMinutes=1[&amp;callFirstMinutes=120] — the settings
 /// of the supplier process in the production (for new questions; 1440 and 120 by default).
 /// POST /gate/arrival {"shipmentId"[, "at"][, "lines"]} and POST /gate/move {"lotNumber"[, "to"][, "at"]} — the scans of
@@ -68,6 +73,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/gate/arrival" Method="POST" Call="GateArrival"/>
 <Route Url="/gate/move" Method="POST" Call="GateMove"/>
 <Route Url="/demo/seat" Method="POST" Call="DemoSeat"/>
+<Route Url="/demo/start-over" Method="POST" Call="DemoStartOver"/>
 </Routes>
 }
 
@@ -443,8 +449,34 @@ ClassMethod Count(node As %String) As %Integer [ Private ]
 ClassMethod DayClock() As %Status
 {
     if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Moving the warehouse clock needs the resource DockDoor_Run"})
-    set out = ##class(DockDoor.Day).Advance($get(%request.Data("to", 1)))
+    set door = $get(%request.Data("door", 1), 0)
+    if (door '= 0) && (door '= 1) quit ..Reply(400, {"reason": "badRequest", "error": "door is 0 (the recorded answers only) or 1 (the door's records of the day too)"})
+    set out = ##class(DockDoor.Day).Advance($get(%request.Data("to", 1)), "", door)
     quit ..Reply($select(out.error '= "": 400, 1: 200), out)
+}
+
+/// The longest POST /demo/start-over waits for the supplier process to catch up, in seconds.
+Parameter START = 40;
+
+/// POST /demo/start-over — the morning again for Sam: the day from 09:00 (DockDoor.Day.Start, in the production through
+/// the gate, one at a time with the scans), then back once the supplier process has caught up with the clock
+/// (DockDoor.Day.Settled): {now, seconds, ...}. 503 when it has not within START seconds.
+ClassMethod DemoStartOver() As %Status
+{
+    set t0 = $zhorolog
+    set result = ##class(DockDoor.Gate.Service).Send("start-over", {}, $username)
+    if result.code '= 200 quit ..Reply(result.code, result.body)
+    set settled = 0
+    for {
+        set settled = ##class(DockDoor.Day).Settled()
+        quit:settled||(($zhorolog - t0) > ..#START)
+        hang 0.1
+    }
+    set out = {"now": (##class(DockDoor.Day).Now()), "settled": (settled), "seconds": (+$fnumber($zhorolog - t0, "", 2)),
+        "undone": (result.body.undone), "played": (result.body.played.%Size())}
+    do out.%Set("settled", settled, "boolean")
+    if 'settled set out.error = "The supplier process has not caught up with the clock in "_..#START_" s"
+    quit ..Reply($select(settled: 200, 1: 503), out)
 }
 
 /// POST /day/start-over — the day from 09:00 again (DockDoor.Day.Start).

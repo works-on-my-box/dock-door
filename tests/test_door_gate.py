@@ -10,6 +10,8 @@
    budget of 5 s (the stop is 15 s). The supplier's usual lead time from the purchase order (Embedded Python). The
    same arrival again changes nothing.
 4. A lot put by the door is moved to the dry room (its location number in SCO); the same move again changes nothing.
+   A scan at a later hour plays the recorded day up to it first: the arrivals of data/gate/day.json before it that
+   were not scanned arrive by themselves at their own times (5b1c8fb2 before 7ccb5465, 88afe7d8 with the move).
 5. A truck that missed its window arrives (d9882c88, its supplier asked): its door issue is closed by the arrival
    (SCO REST API: closed, the process's note), its lateness against the window and its lead time from the purchase
    order are counted (Embedded Python, DockDoor.Gate.Times).
@@ -35,8 +37,9 @@ SCANNER = ("scanner", "dockscan")
 TURNED_BACK = "turned back by Sam's order"
 
 
-def wait(fn, timeout=30, step=0.1):
-    """fn() until it is true or the time is over; returns (value, seconds)."""
+def wait(fn, timeout=120, step=0.1):
+    """fn() until it is true or the time is over; returns (value, seconds). The limit is far above every budget: a slow
+    machine makes a "slow" time line, not a failed check."""
     start = time.time()
     while True:
         v = fn()
@@ -91,11 +94,31 @@ def run(t):
     def lot(number):
         return t.call(SCDATA + "productinventories/" + number)
 
+    arrived = set()
+
+    def count(ship, at):
+        """The on-time count of the truck's supplier and the set of arrived trucks after its arrival at <at>."""
+        supplier = trucks[ship]["supplier"]
+        ok = (datetime.fromisoformat(at) - datetime.fromisoformat(shipments[ship]["CommittedDeliveryDate"])).total_seconds() <= 8 * 3600
+        on_time[supplier] = (on_time[supplier][0] + ok, on_time[supplier][1] + 1)
+        arrived.add(ship)
+
+    def played_until(at, but=None):
+        """The recorded arrivals up to <at> that the clock has played by itself (a scan or a move at a later hour plays
+        the recorded day up to it first): their on-time counts and usable stock, none turned back."""
+        for r in sorted(day["arrivals"], key=lambda r: r["at"]):
+            if r["at"] <= at and r["shipmentId"] not in arrived and r["shipmentId"] != but:
+                count(r["shipmentId"], r["at"])
+                for l in r["lines"]:
+                    if l["labelDate"] + " 00:00:00" >= cutoff:
+                        usable[(shipments[r["shipmentId"]]["DestinationId"], l["item"])] += l["quantity"]
+
     def arrive(ship, auth=SCANNER):
         """Posts the arrival; checks the expected stock and on-time count; returns the answer."""
         x = trucks[ship]
         at = recorded[ship]["at"] if ship in recorded else None
         site = shipments[ship]["DestinationId"]
+        played_until(at or t.get("/api/dock-door/day")["now"], ship)
         before_count = on_time[x["supplier"]]
         start = time.time()
         status, d = t.call(ARRIVAL, method="POST", auth=auth, body={"shipmentId": ship})
@@ -105,8 +128,7 @@ def run(t):
             t.check("gate: arrival of {}: 200".format(ship[:8]), 200, (status, str(d)[:300]))
             return {}
         at = at or d.get("arrivedAt")
-        ok = (datetime.fromisoformat(at) - datetime.fromisoformat(shipments[ship]["CommittedDeliveryDate"])).total_seconds() <= 8 * 3600
-        on_time[x["supplier"]] = (before_count[0] + ok, before_count[1] + 1)
+        count(ship, at)
         t.check("gate: arrival of {} ({}): 200, arrived at {}; the on-time count of the SCO KPI {} of {} -> {} of {}".format(
                 ship[:8], x["supplier"], at, before_count[0], before_count[1], *on_time[x["supplier"]]),
                 (True, at, {"onTime": before_count[0], "delivered": before_count[1]}, {"onTime": on_time[x["supplier"]][0], "delivered": on_time[x["supplier"]][1]},

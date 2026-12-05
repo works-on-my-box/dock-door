@@ -81,11 +81,17 @@ ClassMethod SupplierName(supplierId As %String) As %String
 /// starts it by itself only for the issues its own minute task opens. Returns {cube, kpi, newIssue, existIssue, closedIssue, analysesStarted}.
 ClassMethod Refresh() As %DynamicObject
 {
+    // one reading at a time, and none in the middle of the start of the day (DockDoor.Day.Start holds the lock while
+    // it undoes the day and reads the windows again): a reading of the cube before the start must not close the
+    // issues the start has opened
+    lock +^DockDoor("windows"):30
+    set locked = $test
     do ..Usual()
-    for try = 1:1:3 {
+    // a build already running in another job (ERROR #20005): tried again every 0.1 s, at most 3 s
+    for try = 1:1:30 {
         set sc = ##class(%DeepSee.Utils).%BuildCube(..#CUBE, 0, 0)
-        quit:($$$ISOK(sc) || '$system.Status.Equals(sc, 20005) || (try = 3))
-        hang 1
+        quit:($$$ISOK(sc) || '$system.Status.Equals(sc, 20005) || (try = 30))
+        hang 0.1
     }
     set out = {"cube": ($select($$$ISOK(sc): "built", 1: $system.Status.GetErrorText(sc)))}
     try {
@@ -96,11 +102,14 @@ ClassMethod Refresh() As %DynamicObject
         set out.error = ex.DisplayString()
     }
     set out.analysesStarted = ..StartAnalyses()
+    if locked lock -^DockDoor("windows")
     quit out
 }
 
 /// Starts the issue analysis (the process PROCESS) of every open door issue that has none: of the KPI, and of a line
-/// Sam turned back. Returns how many.
+/// Sam turned back. SCO queues the analysis and its own queue (the service Queue Issue Analysis) takes one a second;
+/// each one is handed at once to SCO's runner of the analyses (Run Issue Analysis), so that sixteen issues of a new
+/// morning are asked within a second or two, not sixteen (DockDoor.Supplier.Service.Run). Returns how many.
 ClassMethod StartAnalyses() As %Integer
 {
     set started = 0, kpi = ..#KPI
@@ -108,6 +117,7 @@ ClassMethod StartAnalyses() As %Integer
         _" AND i.status <> 'closed' AND NOT EXISTS (SELECT 1 FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.issueId = i.ID)", kpi, ##class(DockDoor.Supplier.Ask).#ORDERS)
     while rs.%Next() {
         set result = ##class(DockDoor.Supplier.Ask).RunAnalysis(rs.uid)
+        do ##class(DockDoor.Supplier.Service).Run(rs.ID)
         set started = started + 1
     }
     quit started

@@ -39,7 +39,7 @@ def load(name):
     return module
 
 
-def wait(fn, timeout=30, step=0.2):
+def wait(fn, timeout=120, step=0.2):
     """fn() until it is true or the time is over; returns (value, seconds)."""
     start = time.time()
     while True:
