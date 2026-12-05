@@ -48,7 +48,7 @@ It takes about 2 minutes. The package adds the custom objects of `src/model/` to
 curl -s -u sam:dockdoor "http://localhost:52773/api/dock-door/dashboard"
 ```
 
-answers with `"dataset":"snapshot"` and `"asOf":"2026-12-11"`. The checks of `./test.sh` run against this instance too, with the Python of the SCO container (they sign in as `superuser` with password `SYS`, as in the Docker install; `APP_URL` is the address of the web server as seen from the SCO container):
+answers with `"dataset":"snapshot"` and `"asOf":"2026-12-11"`. The checks of `./test.sh` run against this instance too, with the Python of the SCO container. They sign in as `superuser` with password `SYS`, as in the Docker install; in a fresh SCO container that password must be changed at the first login and the checks would get `401`, so first keep it in the `%SYS` terminal, as the Docker build does (`iris.script`): `write ##class(Security.Users).UnExpireUserPasswords("*")`. Then (`APP_URL` is the address of the web server as seen from the SCO container):
 
 ```bash
 docker exec -e APP_URL=http://<web server> -e DATA_DIR=/usr/irissys/mgr/dock-door <sco container> python3 /home/irisowner/dock-door/tests/run.py
