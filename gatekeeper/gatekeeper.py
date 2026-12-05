@@ -19,6 +19,9 @@ How a seat is held:
   refreshes by itself; the line is first come, first served, and a place nobody refreshes for three refreshes is dropped.
 - When the gatekeeper starts, every seat is started over before it is given; a seat that does not answer or whose start
   over fails is tried again every RETRY_SECONDS. The gatekeeper does not manage Docker.
+- The supplier page calls its API without cookies (supplier.js: credentials "omit", so no login of Sam goes with it):
+  a call of /api/dock-door/supplier/<token> without a seat goes to the seat that gave that token to its visitor (the
+  gatekeeper keeps the tokens of /dock-door/supplier/<token> it saw in the seat's JSON answers) while that lease lives.
 - SIGUSR1 (docker kill -s USR1): every free seat is started over again before it is given - what the host sends after
   it recreated a seat from its image, so a seat still starting is not given; held seats keep their visitors.
 - GET /_gk/health: the number of seats in each state, and the state of each seat (states, seat 1 first).
@@ -91,6 +94,9 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 MAX_BODY = 1 << 20
 PROXY_TIMEOUT = 120
 SCRIPT_TAG = b'<script src="/_gk/beat.js"></script>'
+# the token of a supplier link in a seat's answer, and the supplier page's own API calls (made without cookies)
+SUPPLIER_LINK = re.compile(rb"/dock-door/supplier/([0-9a-f]{16,64})")
+SUPPLIER_API = re.compile(r"^/api/dock-door/supplier/([0-9a-f]{16,64})(?:/|$)")
 
 
 def log(text):
@@ -151,6 +157,7 @@ class Gate:
         self.line = {}  # ticket -> [order, last seen]
         self.order = 0
         self.recheck = False  # set by SIGUSR1: the free seats are started over again
+        self.tokens = {}  # supplier token -> (seat number, lease) of the seat that gave it
 
     def _held(self, raw):
         """(Under the lock.) The seat the cookie holds now, else None: a forged, old or released cookie holds nothing."""
@@ -166,6 +173,29 @@ class Gate:
     def holder(self, raw):
         with self.lock:
             return self._held(raw)
+
+    def remember(self, s, data):
+        """The supplier links in a seat's answer: the supplier page's calls with their token go to this seat."""
+        found = set(SUPPLIER_LINK.findall(data))
+        if not found:
+            return
+        with self.lock:
+            if s.state != "leased":
+                return
+            for t in found:
+                self.tokens[t.decode()] = (s.n, s.lease)
+            if len(self.tokens) > 4096:
+                live = {(x.n, x.lease) for x in self.seats if x.state == "leased"}
+                self.tokens = {t: v for t, v in self.tokens.items() if v in live}
+
+    def by_token(self, token):
+        """The seat that gave this supplier token, while the same lease lives; else None."""
+        with self.lock:
+            n, lease = self.tokens.get(token, (None, None))
+            for s in self.seats:
+                if s.n == n and s.state == "leased" and s.lease == lease:
+                    return s
+            return None
 
     def signal(self, raw):
         """A signal of an open, visible tab: the lease lives on. Returns what the page may show, else None."""
@@ -434,6 +464,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Only the gatekeeper tells a seat its number"})
         seat = GATE.holder(cookies.get(SEAT_COOKIE))
         set_cookies = []
+        token = SUPPLIER_API.match(path)
+        if seat is None and token:
+            seat = GATE.by_token(token.group(1))
         if seat is None:
             if not self.is_page_request():
                 return self.reply(409, {"reason": "noSeat", "error": "No demo seat: open the page /dock-door/ to get one"})
@@ -492,6 +525,8 @@ class Handler(BaseHTTPRequestHandler):
                 encoding = value.lower()
         if ctype.startswith("text/html") and encoding in ("", "identity") and self.command != "HEAD":
             data = add_script(data)
+        elif ctype.startswith("application/json") and encoding in ("", "identity"):
+            GATE.remember(seat, data)
         self.send_response(status, reason)
         head = self.command == "HEAD"
         for name, value in headers:
