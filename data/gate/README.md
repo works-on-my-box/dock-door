@@ -1,5 +1,9 @@
 # data/gate — the files of the dock door
 
+**The day.** Dock Door runs on the contest snapshot as it is, 11 Dec 2026, 09:00 — every time in the contest data is 09:00. Nothing is carried over a weekend. What it adds are the door's own records for that day: supplier notices with label dates, arrival hours, lot numbers, zones and supplier answers.
+
+**Label dates.** label date = promised day + the longest shelf life left among the lots of that item in stock on asOf.
+
 Made by `python3 tools/gate_files.py` from the CrunchCo dataset (`dataset/`, the contest snapshot of Friday 11 Dec 2026) for the day `asOf` (default 2026-12-11; another day: `--as-of YYYY-MM-DD`). No random draws: run it again and the files are the same, byte for byte. `python3 tests/test_gate_numbers.py` checks them.
 
 | File | What is in it |
