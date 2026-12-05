@@ -224,9 +224,9 @@ ClassMethod CreateSam(password As %String)
         _" SC_Data.SupplyShipment, SC_Data.SupplyShipmentLine, SC_Data.SupplierAnswer, SC_Data.DoorOrder,"
         _" SC_Core_Analytics_KPI.KpiDefinition, SC_Core_Analytics_KPI.DeepseeKpiSpec, SC_Core_Analytics_KPI.KpiDimension TO DockDoorSam")
     write "SQL SELECT for DockDoorSam: ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
-    // and of the dock door page (GET /door/today, DockDoor.Door.Today)
+    // and of the dock door page (GET /door/today, DockDoor.Door.Today; the price of a line, DockDoor.Door.Cost)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.Supplier, SC_Data.InventoryThreshold, SC_Data.SupplyShipment,"
-        _" SC_Data.SupplyShipmentLine, SC_Data.HumidityReading TO DockDoorSam")
+        _" SC_Data.SupplyShipmentLine, SC_Data.HumidityReading, SC_Data.LineNotice, SC_Data.PurchaseOrder TO DockDoorSam")
     write "SQL SELECT of the door page for DockDoorSam: ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
 }
 
