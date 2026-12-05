@@ -41,7 +41,7 @@
   const labelDay = iso => dm(iso) + (String(iso).slice(0, 4) === String(today.asOf).slice(0, 4) ? "" : " " + String(iso).slice(0, 4));
   const ZONES = {dock: "by the door", dry: "to the dry zone", main: "to the main floor"};
   // the middle dot and the dash of the page's lines; the source stays ASCII
-  const SEP = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ";
+  const SEP = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ", ARROW = " " + String.fromCharCode(8594) + " ";
   const tag = (text, cls, title) => { const t = el("span", "tag" + (cls ? " " + cls : ""), text); if (title) t.title = title; return t; };
   const taskTag = n => tag("task " + n, "task", "Contest task " + n + " where it works");
 
@@ -347,13 +347,34 @@
       + (i.state === "with_sam" ? "not moved, with Sam since " + when(i.handedToSamAt) : "move by " + when(i.moveDueBy) + SEP + "then Sam's"));
   }
 
-  // the answer of the last arrival: each line, its lot and zone and why ("the dry zone (damp from 10:00)")
+  // the lines of an arrival: each one its lot and zone and why ("the dry zone (damp from 10:00)"), or turned back
+  const linesOut = lines => el("ul", null, ...lines.map(l => el("li", null, part(l.part) + " " + num(l.quantity) + ": ",
+    l.outcome === "received" ? ["lot " + l.lotNumber + " " + (ZONES[l.zone] || l.zone), l.zoneWhy ? " (" + l.zoneWhy + ")" : ""] : l.outcome)));
+  // what SCO itself answers for the truck: "Shipped . no arrival . no lots", "Delivered . in at 09:40 . 3 lots at main, dry, dry"
+  function recordText(s) {
+    const ship = (s && s.supplyShipment) || {}, lots = ((s && s.lots) || []).filter(l => l.uid);
+    return (ship.status || "-") + SEP + (ship.actualTimeOfArrival ? "in at " + when(ship.actualTimeOfArrival) : "no arrival")
+      + SEP + (lots.length ? plural(lots.length, "lot", "lots") + " at " + lots.map(l => l.locationNumber || "-").join(", ") : "no lots");
+  }
+  // the answer of the last arrival, in the order of the judge's step 4: the trucks the recorded day played first, the
+  // record in SCO before and after, the stock against the floor, the zones, the supplier's on-time count
   function arrivedText(r) {
+    const events = ((r.clock && r.clock.events) || []).filter(e => e.kind === "arrival" && e.lines);
+    const o = r.onTime || {}, ob = o.before || {}, oa = o.after || {};
     return el("div", "arrived",
+      ...events.map(e => el("div", "played", el("div", null, "Played first: ", el("b", null, e.supplier), " truck " + truck(e.shipmentId) + " in at " + String(e.time).slice(11, 16)),
+        linesOut(e.lines))),
       el("div", null, el("b", null, r.supplier), " truck " + truck(r.shipmentId) + " in at " + String(r.arrivedAt).slice(11, 16)),
+      r.sco ? el("div", "record", el("b", null, "Record in SCO"),
+        el("div", null, "before: " + recordText(r.sco.before)),
+        el("div", null, "after: ", el("b", null, recordText(r.sco.after)))) : null,
+      (r.stock || []).length ? el("div", "stock", el("b", null, "Stock against the floor"),
+        ...r.stock.slice().sort((a, b) => a.before / a.floor - b.before / b.floor).map(s => el("div", null,
+          part(s.part) + " " + num(s.before) + ARROW, el("b", null, num(s.after)), typeof s.floor === "number" ? " of " + num(s.floor) : ""))) : null,
       r.air && r.air.rule ? el("p", "rule", r.air.rule) : null,
-      el("ul", null, ...r.lines.map(l => el("li", null, part(l.part) + " " + num(l.quantity) + ": ",
-        l.outcome === "received" ? ["lot " + l.lotNumber + " " + (ZONES[l.zone] || l.zone), l.zoneWhy ? " (" + l.zoneWhy + ")" : ""] : l.outcome))));
+      linesOut(r.lines),
+      typeof ob.delivered === "number" ? el("div", "ontime", o.supplier + ": " + num(ob.onTime) + " of " + num(ob.delivered) + ARROW,
+        el("b", null, num(oa.onTime) + " of " + num(oa.delivered)), " on time", taskTag(1)) : null);
   }
 
   function scanner(d, due) {

@@ -200,7 +200,7 @@ ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1,
                 } else {
                     set result = ..PlayDoor(e)
                     set ^DockDoor("played", t, n) = result.code
-                    do played.%Push({"time": (..Now()), "kind": (e.kind), "shipmentId": (e.shipmentId), "lotNumber": (e.lotNumber), "code": (result.code)})
+                    do played.%Push({"time": (..Now()), "kind": (e.kind), "shipmentId": (e.shipmentId), "lotNumber": (e.lotNumber), "code": (result.code), "result": (result.body)})
                 }
             }
         }

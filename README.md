@@ -84,6 +84,8 @@ The judge's five steps in a browser without a window - Sam's page at 09:00; "Ref
 NODE_PATH=$(npm root -g) node tests/judge_path.js
 ```
 
+The order of the steps matters: Sam's order on a truck comes before the scan of its arrival (after the truck is unloaded an order gets 409), and the scan at 09:40 plays by itself the recorded events before 09:40 - the arrival of `a4d7b9fc` at 09:20 and the answer of Cocoa Ridge Chocolatiers at 09:30 - so its panel on Sam's page shows the truck of 09:20 first, the Candy Canes Sam turned back still on it.
+
 ## Code
 
 - `Dockerfile`, `iris.script`, `docker-compose.yml`, `setup.sh` — the build and the one-step install; `webgateway/` — the web gateway configuration.

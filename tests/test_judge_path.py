@@ -183,6 +183,16 @@ def run(t):
     played = [(e.get("kind"), e.get("shipmentId")) for e in ((a.get("clock") or {}).get("events") or []) if e.get("kind") == "arrival"]
     t.check("judge path: 4. the scan at {} played the arrivals recorded before it first: {}".format(scan["at"][11:16], ", ".join(x["shipmentId"][:8] + " " + x["at"][11:16] for x in before_scan)),
             [("arrival", x["shipmentId"]) for x in before_scan], played)
+    # each truck played first comes with its lines as its own scan answered them: Sam's page shows them after the scan
+    back = lambda x, l: x["shipmentId"] == refusal["shipmentId"] and l["item"] == refusal["item"]
+    t.check("judge path: 4. the answer of the scan gives the lines of the trucks it played: {}".format(
+            "; ".join("{} {} {}: turned back by Sam's order".format(x["shipmentId"][:8], l["quantity"], short(l["name"]))
+                      for x in before_scan for l in x["lines"] if back(x, l))),
+            {x["shipmentId"]: sorted((short(l["name"]), l["quantity"], "turned back by Sam's order" if back(x, l) else "received",
+                                      None if back(x, l) else l["lotNumber"]) for l in x["lines"]) for x in before_scan},
+            {e.get("shipmentId"): sorted((short(l.get("part")), l.get("quantity"), l.get("outcome"),
+                                          l.get("lotNumber") if l.get("outcome") == "received" else None) for l in e.get("lines") or [])
+             for e in ((a.get("clock") or {}).get("events") or []) if e.get("kind") == "arrival"})
     _, kept = t.call(SCDATA + "doorreceipts?supplyShipmentId=" + refusal["shipmentId"])
     by_line = {r.get("supplyShipmentLineId"): r for r in kept} if isinstance(kept, list) else {}
     turned = next((r for r in by_line.values() if r.get("productId") == refusal["item"]), {})

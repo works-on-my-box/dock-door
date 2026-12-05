@@ -2,9 +2,9 @@
 // screen at 09:00; 2. "Refuse at the door" on the short label (the line says so, the supplier owes a date); 3. "Call
 // first" on the first truck to call (asked again now, the answer due in two hours); 4. "scan arrival" of the truck
 // promised for 09:40, which plays the recorded day up to it first (the truck of 09:20 arrives, the line Sam turned
-// back stays on it), then the lots, their zones and the stock against the floor; 5. the supplier's page of the
-// question and his new date, then Sam's first screen again. After each step it checks the lines of the page, at the
-// end SCO itself (its REST API). It prints the time of each step (aim 5 s; past the stop of 15 s a failure) and starts
+// back stays on it), then the record in SCO before and after, the stock against the floor, the lots in their zones and
+// the supplier's on-time count; 5. the supplier's page of the question and his new date, then Sam's first screen
+// again. After each step it checks the lines of the page, at the end SCO itself (its REST API). It prints the time of each step (aim 5 s; past the stop of 15 s a failure) and starts
 // the morning over before and after as Sam's "Start over" does (POST /api/dock-door/demo/start-over).
 // Needs Node 18 or later and Playwright with its Chromium (npm install -g playwright && npx playwright install chromium):
 //   NODE_PATH=$(npm root -g) node tests/judge_path.js
@@ -18,7 +18,7 @@ const path = require("path");
 const APP = process.env.APP_URL || "http://localhost:52775";
 const SU = "Basic " + Buffer.from("superuser:SYS").toString("base64");
 const SAM = "Basic " + Buffer.from("sam:" + (process.env.SAM_PASSWORD || "dockdoor")).toString("base64");
-const DOT = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ";
+const DOT = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ", ARROW = " " + String.fromCharCode(8594) + " ";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dm = iso => { const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; };
 const part = name => String(name).replace(/\s*\([^)]*\)\s*$/, "");
@@ -112,6 +112,23 @@ async function main() {
     await shot(3, row("missing", ct));
 
     const arrived = "truck " + st + " in at " + scan.at.slice(11, 16);
+    // the frames of step 4, counted from the first screen at 09:00 and the door's records: the record in SCO before and
+    // after, the usable stock against the floor (a line counts from 21 days of label on: the rule of task 2; the truck
+    // of 09:20 brings no usable unit of these parts - Sam turned its Candy Canes back), the supplier's on-time count
+    // (the truck comes 40 minutes after its committed 09:00: on time by the 8-hour rule of task 1)
+    const shipBefore = (await api("/api/SC/scdata/v1/supplyshipments/" + scan.shipmentId)).body || {};
+    const usableFrom = new Date(Date.parse(d.asOf + "T00:00:00Z") + 21 * 86400000).toISOString().slice(0, 10);
+    const n = x => Number(x).toLocaleString("en-US");
+    const record = ["before: " + shipBefore.status + DOT + "no arrival" + DOT + "no lots",
+      "after: Delivered" + DOT + "in at " + scan.at.slice(11, 16) + DOT + scan.lines.length + " lots at " + scan.lines.map(l => l.zone).join(", ")];
+    const stock = d.underFloor.filter(u => scan.lines.some(l => part(l.name) === part(u.part))).map(u => part(u.part) + " " + n(u.stock) + ARROW
+      + n(u.stock + scan.lines.filter(l => part(l.name) === part(u.part) && l.labelDate >= usableFrom).reduce((s, l) => s + l.quantity, 0)) + " of " + n(u.floor));
+    const ot = d.dueToday.find(t => t.shipmentId === scan.shipmentId).onTime;
+    const onTime = n(ot.n) + " of " + n(ot.m) + ARROW + n(ot.n + 1) + " of " + n(ot.m + 1) + " on time";
+    const dry = scan.lines.filter(l => l.zone === "dry").map(l => part(l.name) + " " + l.quantity + ": lot " + l.lotNumber + " to the dry zone (damp from " + d.air.dampFrom + ")");
+    const playedLines = before.map(a => ["Played first: " + a.supplier + " truck " + a.shipmentId.slice(0, 8) + " in at " + a.at.slice(11, 16)]
+      .concat(a.lines.map(l => part(l.name) + " " + l.quantity + ": " + (a.shipmentId === notice.shipmentId && part(l.name) === part(notice.part)
+        ? "turned back by Sam's order" : "lot " + l.lotNumber))));
     await step("4. scan arrival " + st + " (the recorded day played up to " + scan.at.slice(11, 16) + " first)", async () => {
       await page.locator("#scanner .scan").filter({hasText: "truck " + st}).getByRole("button", {name: "scan arrival"}).click();
       await page.locator("#scanner .arrived").getByText(arrived).waitFor();
@@ -126,7 +143,17 @@ async function main() {
         scan.lines.every(l => panel.includes(part(l.name) + " " + l.quantity + ": lot " + l.lotNumber)),
         floors.some(t => t.startsWith("Candy Canes") && t.includes("280 of 700")),
         scanned.filter(t => [scan].concat(before).some(a => t.includes("truck " + a.shipmentId.slice(0, 8))))]);
+    const at = s => panel.indexOf(s);
+    check("4. the panel, in this order: " + playedLines.map(x => x.join("; ")).join(" | ") + " | Record in SCO " + record.join("; ") + " | "
+      + stock.join("; ") + " | " + dry.join("; ") + " | " + onTime,
+      [true, true, true, true, true, true],
+      [playedLines.every(x => x.every(s => panel.includes(s))), record.every(s => panel.includes(s)), stock.every(s => panel.includes(s)),
+        dry.every(s => panel.includes(s)), panel.includes(onTime),
+        [playedLines.length ? at(playedLines[0][0]) : -1, at("Record in SCO"), at("Stock against the floor"), at(dry[0]), at(onTime)].every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1]))]);
     await shot(4, page.locator("#scanner .arrived"));
+    await page.setViewportSize({width: 390, height: 844});
+    check("4. the panel at 390 px: no horizontal scroll", false, await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth));
+    await page.setViewportSize({width: 1366, height: 900});
 
     const dueLine = "Due " + dm(answer.newDate) + DASH + "new date from " + call.supplier;
     const closed = "issue closed by " + call.supplier;

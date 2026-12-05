@@ -123,7 +123,12 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
         set moved = ##class(DockDoor.Day).Advance(at, "arrival "_ship)
         if moved.error '= "" quit ..Error(409, "clock", moved.error)
         set events = [], iter = moved.played.%GetIterator()
-        while iter.%GetNext(, .p) { do events.%Push({"time": (p.time), "kind": (p.kind), "shipmentId": (p.shipmentId), "lotNumber": (p.lotNumber), "code": (p.code)}) }
+        while iter.%GetNext(, .p) {
+            set ev = {"time": (p.time), "kind": (p.kind), "shipmentId": (p.shipmentId), "lotNumber": (p.lotNumber), "code": (p.code)}
+            // a truck played first: its supplier and lines as its own scan answered (a line Sam turned back, the lots)
+            if (p.kind = "arrival") && $isobject(p.result) && $isobject(p.result.lines) set ev.supplier = p.result.supplier, ev.lines = p.result.lines
+            do events.%Push(ev)
+        }
         set clock = {"from": (moved.from), "now": (moved.now), "played": (moved.played.%Size()), "events": (events)}
     }
 
