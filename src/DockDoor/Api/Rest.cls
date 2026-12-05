@@ -23,6 +23,10 @@
 /// POST /door/line/{shipmentId}/order {"part": name or item, "order": "refuse_at_door" | "take"[, "lineId"]} — Sam's
 /// order for a line of the truck from the supplier's notice, before the truck is unloaded; a refusal opens at once
 /// the issue of the replacement date (DockDoor.Supplier.Ask.Order). lineId, when given, names the line instead of part.
+/// GET /door/line/{shipmentId}/cost?part=name or item[&amp;lineId=] — the price of turning back that line at the door,
+/// counted in SCO (DockDoor.Door.Cost): on paper and usable after today's trucks against the lower threshold, the
+/// other trucks on the way with the item, the replacement not before asOf plus the supplier's lead time, the answer of
+/// lots/next for the item and the task 4 KPI of stock that cannot ship if the line is taken; and Sam's order on it.
 /// GET /day — the warehouse clock, the recorded day and the settings of the supplier process. Needing the resource
 /// DockDoor_Run (not Sam's): POST /day/clock?to=2026-12-11T09:30 — the clock forward, playing the recorded events up
 /// to that time; POST /day/start-over — the day from 09:00 again; POST /day/recorded — new recorded answers (a JSON
@@ -51,6 +55,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/door/missing/:shipmentId/call-first" Method="POST" Call="CallFirst"/>
 <Route Url="/door/missing/:shipmentId/ask-again" Method="POST" Call="AskAgain"/>
 <Route Url="/door/line/:shipmentId/order" Method="POST" Call="Order"/>
+<Route Url="/door/line/:shipmentId/cost" Method="GET" Call="Cost"/>
 <Route Url="/day" Method="GET" Call="DayNow"/>
 <Route Url="/day/clock" Method="POST" Call="DayClock"/>
 <Route Url="/day/start-over" Method="POST" Call="DayStartOver"/>
@@ -63,18 +68,23 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
 ClassMethod NextLot() As %Status
 {
-    set item = $get(%request.Data("item", 1))
-    if item = "" quit ..Reply(400, {"reason": "badRequest", "error": "item is required, e.g. /lots/next?item=PART003"})
-    set asOf = $get(%request.Data("asOf", 1), ##class(DockDoor.AsOf).Date())
+    set result = ..NextLotAnswer($get(%request.Data("item", 1)), $get(%request.Data("asOf", 1), ##class(DockDoor.AsOf).Date()),
+        $get(%request.Data("minDays", 1), ..#MINDAYS), $get(%request.Data("location", 1)))
+    quit ..Reply(result.code, result.body)
+}
+
+/// The answer of GET /lots/next for these parameters as {code, body}: the same answer for the REST route and for the
+/// price of turning back a line at the door (DockDoor.Door.Cost).
+ClassMethod NextLotAnswer(item As %String, asOf As %String, minDays As %String, location As %String = "") As %DynamicObject
+{
+    if item = "" quit {"code": 400, "body": {"reason": "badRequest", "error": "item is required, e.g. /lots/next?item=PART003"}}
     set asOfH = $select(asOf ? 4N1"-"2N1"-"2N: $zdateh(asOf, 3, , , , , , , -1), 1: -1)
-    if asOfH = -1 quit ..Reply(400, {"reason": "badRequest", "error": "asOf must be a date like 2026-12-11"})
-    set minDays = $get(%request.Data("minDays", 1), ..#MINDAYS)
-    if minDays '? 1.4N quit ..Reply(400, {"reason": "badRequest", "error": "minDays must be a whole number of days, e.g. 21"})
-    set location = $get(%request.Data("location", 1))
+    if asOfH = -1 quit {"code": 400, "body": {"reason": "badRequest", "error": "asOf must be a date like 2026-12-11"}}
+    if minDays '? 1.4N quit {"code": 400, "body": {"reason": "badRequest", "error": "minDays must be a whole number of days, e.g. 21"}}
 
     // the item as the SCO product master spells it
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %EXACT(uid) AS uid FROM SC_Data.Product WHERE uid = ?", item)
-    if 'rs.%Next() quit ..Reply(404, {"reason": "unknownItem", "error": ("No item "_item_" in the SCO product master"), "item": (item)})
+    if 'rs.%Next() quit {"code": 404, "body": {"reason": "unknownItem", "error": ("No item "_item_" in the SCO product master"), "item": (item)}}
     set item = rs.uid
 
     set asOfTs = $zdate(asOfH, 3)_" 00:00:00"
@@ -88,7 +98,7 @@ ClassMethod NextLot() As %Status
     for i = 1:1:args set skipArgs = skipArgs + 1, skipArgs(skipArgs) = args(i)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT SUM(CASE WHEN expirationDate < ? THEN 1 ELSE 0 END) AS expired,"
         _" SUM(CASE WHEN expirationDate >= ? AND expirationDate < ? THEN 1 ELSE 0 END) AS tooSoon"_where, skipArgs...)
-    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    if rs.%SQLCODE < 0 quit {"code": 500, "body": {"error": (rs.%Message)}}
     do rs.%Next()
     set skipped = {"expired": (+rs.expired), "tooSoonToShip": (+rs.tooSoon)}
 
@@ -96,14 +106,14 @@ ClassMethod NextLot() As %Status
     set args = args + 1, args(args) = cutoff
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 %EXACT(uid) AS uid, siteLocationId, quantity, quantityUom, expirationDate"
         _where_" AND expirationDate >= ? ORDER BY expirationDate, %EXACT(uid)", args...)
-    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    if rs.%SQLCODE < 0 quit {"code": 500, "body": {"error": (rs.%Message)}}
     if 'rs.%Next() {
         set answer.reason = "noLotToShip"
         set answer.error = "No in-stock lot of "_item_" expires on or after "_answer.shipByCutoff_" (asOf + minDays days)"
-        quit ..Reply(404, answer)
+        quit {"code": 404, "body": (answer)}
     }
     set answer.lot = {"lotId": (rs.uid), "location": (rs.siteLocationId), "quantity": (+rs.quantity), "uom": (rs.quantityUom), "expirationDate": (rs.expirationDate)}
-    quit ..Reply(200, answer)
+    quit {"code": 200, "body": (answer)}
 }
 
 /// POST /humidity/run[?replay=sample|dry|dataset] — the humidity feed now. With replay, the forecast it names (a sample
@@ -319,17 +329,8 @@ ClassMethod Order(shipmentId As %String) As %Status
     set body = ""
     try { set body = {}.%FromJSON(%request.Content) } catch {}
     if '$isobject(body) || 'body.%IsA("%DynamicObject") quit ..Reply(400, {"reason": "badRequest", "error": "the body is JSON with the part and the order, refuse_at_door or take"})
-    set sql = "SELECT l.uid FROM SC_Data.SupplyShipmentLine l LEFT JOIN SC_Data.Product p ON p.uid = l.productId WHERE l.supplyShipmentId = ?"
-    if body.lineId '= "" {
-        set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND l.uid = ?", shipmentId, body.lineId)
-    } else {
-        set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND (l.productId = ? OR %EXACT(p.name) = ?)", shipmentId, body.part, body.part)
-    }
-    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
-    set lineId = "", n = 0
-    while rs.%Next() { set lineId = rs.uid, n = n + 1 }
-    if n = 0 quit ..Reply(404, {"reason": "unknownLine", "error": "No line of this truck with this part (or lineId)"})
-    if n > 1 quit ..Reply(400, {"reason": "lineIdNeeded", "error": "The truck has more than one line of this part: give lineId"})
+    set error = ..FindLine(shipmentId, body.part, body.lineId, .lineId)
+    if $isobject(error) quit ..Reply(error.code, error.body)
     set result = ##class(DockDoor.Supplier.Ask).Order(lineId, body.order, $username)
     if (result.code = 200) && (result.body.issue '= "") && result.body.changed {
         for i = 1:1:200 { quit:(##class(DockDoor.Supplier.Ask).Process(result.body.issue).askedAt '= "")  hang 0.05 }
@@ -339,6 +340,44 @@ ClassMethod Order(shipmentId As %String) As %Status
     }
     if result.body.%IsDefined("changed") do result.body.%Set("changed", result.body.changed, "boolean")
     quit ..Reply(result.code, result.body)
+}
+
+/// GET /door/line/{shipmentId}/cost?part=name or item[&amp;lineId=] — the price of turning back the line at the door,
+/// counted in SCO by DockDoor.Door.Cost, with Sam's order on it. 400 without part and lineId, or two lines of the part;
+/// 404 no such line.
+ClassMethod Cost(shipmentId As %String) As %Status
+{
+    set part = $get(%request.Data("part", 1)), line = $get(%request.Data("lineId", 1))
+    if (part = "") && (line = "") quit ..Reply(400, {"reason": "badRequest", "error": "part (its name or SCO item id) or lineId is required, e.g. ?part=PART001"})
+    set error = ..FindLine(shipmentId, part, line, .lineId)
+    if $isobject(error) quit ..Reply(error.code, error.body)
+    set json = "", err = ""
+    try {
+        set json = ##class(DockDoor.Door.Cost).Json(lineId, ..#MINDAYS)
+    } catch ex {
+        set err = ex.DisplayString()
+    }
+    if err '= "" quit ..Reply(500, {"error": (err)})
+    write json
+    quit $$$OK
+}
+
+/// The line of a truck named by <var>lineId</var>, else by its item <var>part</var> (SCO product id or name):
+/// "" and <var>lineId</var> set, or the error as {code, body} (404 no such line, 400 two lines of the part).
+ClassMethod FindLine(shipmentId As %String, part As %String, line As %String, Output lineId As %String) As %DynamicObject [ Private ]
+{
+    set sql = "SELECT l.uid FROM SC_Data.SupplyShipmentLine l LEFT JOIN SC_Data.Product p ON p.uid = l.productId WHERE l.supplyShipmentId = ?"
+    if line '= "" {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND l.uid = ?", shipmentId, line)
+    } else {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND (l.productId = ? OR %EXACT(p.name) = ?)", shipmentId, part, part)
+    }
+    if rs.%SQLCODE < 0 quit {"code": 500, "body": {"error": (rs.%Message)}}
+    set lineId = "", n = 0
+    while rs.%Next() { set lineId = rs.uid, n = n + 1 }
+    if n = 0 quit {"code": 404, "body": {"reason": "unknownLine", "error": "No line of this truck with this part (or lineId)"}}
+    if n > 1 quit {"code": 400, "body": {"reason": "lineIdNeeded", "error": "The truck has more than one line of this part: give lineId"}}
+    quit ""
 }
 
 /// The lines of a supply shipment: line, item, name, quantity.
