@@ -9,19 +9,22 @@ Class DockDoor.Door.Today
 {
 
 /// The answer as a JSON string (ASCII). <var>asOf</var> YYYY-MM-DD; <var>at</var> HH:MM, the clock of the door
-/// ("": the start of the recorded day, 09:00). The demo seat, when the gatekeeper of the online demo set one, is
-/// ^DockDoor("demo") (JSON: seat, seats, leaseEndsInSeconds).
+/// ("": the start of the recorded day, 09:00). The demo seat, when the gatekeeper of the online demo set one
+/// (POST /api/dock-door/demo/seat), is ^DockDoor("demo") (JSON: seat, seats, leaseEndsAt in seconds since 1970);
+/// the answer gives seat, seats and leaseEndsInSeconds, the seconds left now.
 ClassMethod Json(asOf As %String, at As %String = "") As %String [ Language = python ]
 {
-import importlib.util, json, os, iris
+import importlib.util, json, os, time, iris
 g = iris.gref("^DockDoor")
 root = g.get(["root"], "/opt/dock-door") or "/opt/dock-door"
 spec = importlib.util.spec_from_file_location("door_today", os.path.join(root, "src", "python", "door_today.py"))
 door = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(door)
 demo = g.get(["demo"], "")
-out = door.build(door.ScoSource(iris), door.read_gate(os.path.join(root, "data", "gate")), asOf, at,
-                 json.loads(demo) if demo else None)
+demo = json.loads(demo) if demo else None
+if demo and "leaseEndsAt" in demo:
+    demo = {"seat": demo["seat"], "seats": demo["seats"], "leaseEndsInSeconds": max(0, int(demo["leaseEndsAt"] - time.time()))}
+out = door.build(door.ScoSource(iris), door.read_gate(os.path.join(root, "data", "gate")), asOf, at, demo)
 return json.dumps(out, ensure_ascii=True)
 }
 

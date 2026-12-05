@@ -1,0 +1,172 @@
+# The online demo of Dock Door: a seat for every visitor. A seat is the app of docker-compose.yml - SCO with the app,
+# its weather source and its web gateway - on a network of its own. The gatekeeper (gatekeeper/) gives each visitor a
+# seat, holds it while the tab is open and visible (20 minutes at most, 2 minutes without a signal), starts the seat
+# over when it is set free and shows a waiting page with a line when every seat is taken. The local install is
+# docker-compose.yml (./setup.sh): one instance, no gatekeeper.
+#
+#   SEAT_KEY=$(openssl rand -hex 24) docker compose -f docker-compose.demo.yml up -d --build
+#
+# Two seats; three: DEMO_SEATS=3 COMPOSE_PROFILES=seat3; four: DEMO_SEATS=4 COMPOSE_PROFILES=seat3,seat4.
+# SEAT_KEY is the key of POST /api/dock-door/demo/seat, the gatekeeper's call that tells a seat its number; it lives
+# only in the environment of these containers. Other settings: DEMO_PORT (8080), VIDEO_URL (the link of the waiting
+# page), SEAT_MEM (1400m) and SEAT_CPUS (2) of each SCO, SEAT_AUTH (sam:dockdoor) and START_OVER_PATH
+# (/api/dock-door/demo/start-over) of the gatekeeper's start over, COOKIE_SECURE (1; 0 for plain http on this machine).
+#
+# Only the gatekeeper has a port on the host, and only on 127.0.0.1: the HTTPS proxy in front of it runs on the host.
+# Each seat's network is internal: no way out of it and none to another seat; the gatekeeper is on every seat's network
+# and on its own. No container runs as root (the web gateway runs as www-data: gatekeeper/webgateway.Dockerfile), keeps
+# a capability or can gain privileges; none has the Docker socket, the host's network or a writable host folder. Each
+# has limits of memory (no swap), processes and CPU, and logs of 30 MB at most. The gatekeeper does not manage Docker:
+# recreating a seat from its image is the host's job.
+name: dock-door-demo
+
+x-locked: &locked
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-sco: &sco
+  <<: *locked
+  # the image of docker-compose.yml, built once by seat1-sco
+  image: dock-door-demo-sco
+  pull_policy: never
+  hostname: sco
+  mem_limit: ${SEAT_MEM:-1400m}
+  memswap_limit: ${SEAT_MEM:-1400m}
+  pids_limit: 1024
+  cpus: ${SEAT_CPUS:-2}
+  environment:
+    DOCKDOOR_SEAT_KEY: ${SEAT_KEY:?set SEAT_KEY, a random key the gatekeeper and the seats share}
+
+x-weather: &weather
+  <<: *locked
+  image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+  init: true
+  hostname: weather
+  entrypoint: ["python3", "-B", "/weather/tools/weather_server.py"]
+  healthcheck:
+    disable: true
+  mem_limit: 96m
+  memswap_limit: 96m
+  pids_limit: 32
+  cpus: 0.25
+  volumes:
+    - {type: bind, source: ./tools/weather_server.py, target: /weather/tools/weather_server.py, read_only: true}
+    - {type: bind, source: ./data/weather, target: /weather/data/weather, read_only: true}
+
+x-webgateway: &webgateway
+  <<: *locked
+  image: dock-door-demo-webgateway
+  pull_policy: never
+  init: true
+  hostname: webgateway
+  sysctls:
+    net.ipv4.ip_unprivileged_port_start: 0
+  mem_limit: 256m
+  memswap_limit: 256m
+  # its Apache has about 290 threads at rest
+  pids_limit: 1024
+  cpus: 0.5
+
+services:
+  gatekeeper:
+    <<: *locked
+    build: ./gatekeeper
+    image: dock-door-demo-gatekeeper
+    init: true
+    environment:
+      SEATS: ${DEMO_SEATS:-2}
+      SEAT_KEY: ${SEAT_KEY:?set SEAT_KEY, a random key the gatekeeper and the seats share}
+      SEAT_AUTH: ${SEAT_AUTH:-sam:dockdoor}
+      START_OVER_PATH: ${START_OVER_PATH:-/api/dock-door/demo/start-over}
+      VIDEO_URL: ${VIDEO_URL:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      # the rules of a lease (seconds); shorter only to check them
+      HEARTBEAT_SECONDS: ${HEARTBEAT_SECONDS:-30}
+      IDLE_SECONDS: ${IDLE_SECONDS:-120}
+      LEASE_SECONDS: ${LEASE_SECONDS:-1200}
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/_gk/health"]
+      interval: 30s
+      timeout: 5s
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 256
+    cpus: 0.5
+    networks: [front, seat1, seat2, seat3, seat4]
+
+  seat1-sco:
+    <<: *sco
+    build:
+      context: .
+      args:
+        DEMO_LOGIN: "1"
+        DATASET_URL: ${DATASET_URL:-}
+        WEATHER_URL: http://weather:8080/v1/forecast
+    depends_on: [seat1-weather]
+    networks: {seat1: {aliases: [sco]}}
+  seat1-weather:
+    <<: *weather
+    networks: {seat1: {aliases: [weather]}}
+  seat1-webgateway:
+    <<: *webgateway
+    build:
+      context: .
+      dockerfile: gatekeeper/webgateway.Dockerfile
+    depends_on: [seat1-sco]
+    networks: {seat1: {aliases: [webgateway]}}
+
+  seat2-sco:
+    <<: *sco
+    depends_on: [seat2-weather, seat1-sco]
+    networks: {seat2: {aliases: [sco]}}
+  seat2-weather:
+    <<: *weather
+    networks: {seat2: {aliases: [weather]}}
+  seat2-webgateway:
+    <<: *webgateway
+    depends_on: [seat2-sco, seat1-webgateway]
+    networks: {seat2: {aliases: [webgateway]}}
+
+  seat3-sco:
+    <<: *sco
+    profiles: [seat3]
+    depends_on: [seat3-weather, seat1-sco]
+    networks: {seat3: {aliases: [sco]}}
+  seat3-weather:
+    <<: *weather
+    profiles: [seat3]
+    networks: {seat3: {aliases: [weather]}}
+  seat3-webgateway:
+    <<: *webgateway
+    profiles: [seat3]
+    depends_on: [seat3-sco, seat1-webgateway]
+    networks: {seat3: {aliases: [webgateway]}}
+
+  seat4-sco:
+    <<: *sco
+    profiles: [seat4]
+    depends_on: [seat4-weather, seat1-sco]
+    networks: {seat4: {aliases: [sco]}}
+  seat4-weather:
+    <<: *weather
+    profiles: [seat4]
+    networks: {seat4: {aliases: [weather]}}
+  seat4-webgateway:
+    <<: *webgateway
+    profiles: [seat4]
+    depends_on: [seat4-sco, seat1-webgateway]
+    networks: {seat4: {aliases: [webgateway]}}
+
+networks:
+  # the gatekeeper's own network: its port on the host
+  front: {}
+  seat1: {internal: true}
+  seat2: {internal: true}
+  seat3: {internal: true}
+  seat4: {internal: true}

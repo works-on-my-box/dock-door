@@ -35,6 +35,10 @@
 /// POST /gate/arrival {"shipmentId"[, "at"][, "lines"]} and POST /gate/move {"lotNumber"[, "to"][, "at"]} — the scans of
 /// the dock door (DockDoor.Gate.Service, DockDoor.Gate.Receive): need the resource DockDoor_Gate (Sam, the scanner).
 /// The scanner (role DockDoorScanner) may post these two and nothing else: any other path answers him 403.
+/// POST /demo/seat {"seat", "seats", "leaseEndsInSeconds"} — on the online demo, the gatekeeper (gatekeeper/) tells the
+/// instance which seat it is and when the visitor's lease ends: GET /door/today returns it as demo. Only with the header
+/// X-DockDoor-Seat-Key equal to the variable DOCKDOOR_SEAT_KEY of the container (docker-compose.demo.yml); the gatekeeper
+/// drops that header from visitors' requests and refuses them the path. Without the variable (a local install) 404.
 Class DockDoor.Api.Rest Extends %CSP.REST
 {
 
@@ -63,6 +67,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/day/process" Method="POST" Call="DayProcess"/>
 <Route Url="/gate/arrival" Method="POST" Call="GateArrival"/>
 <Route Url="/gate/move" Method="POST" Call="GateMove"/>
+<Route Url="/demo/seat" Method="POST" Call="DemoSeat"/>
 </Routes>
 }
 
@@ -507,6 +512,26 @@ ClassMethod Gate(kind As %String) As %Status [ Private ]
     if '$isobject(body) || 'body.%IsA("%DynamicObject") quit ..Reply(400, {"reason": "badRequest", "error": "the body is a JSON object"})
     set result = ##class(DockDoor.Gate.Service).Send(kind, body, $username)
     quit ..Reply(result.code, result.body)
+}
+
+/// POST /demo/seat {"seat": 1, "seats": 2, "leaseEndsInSeconds": 1200} — the seat of the online demo, from its
+/// gatekeeper: ^DockDoor("demo") (JSON: seat, seats and leaseEndsAt, seconds since 1970 by this server's clock), which
+/// DockDoor.Door.Today returns as demo with the seconds left. 404 without DOCKDOOR_SEAT_KEY, 403 without its header.
+ClassMethod DemoSeat() As %Status
+{
+    set key = $system.Util.GetEnviron("DOCKDOOR_SEAT_KEY")
+    if key = "" quit ..Reply(404, {"reason": "notADemoSeat", "error": "This instance is not a seat of the online demo"})
+    if %request.GetCgiEnv("HTTP_X_DOCKDOOR_SEAT_KEY") '= key quit ..Reply(403, {"error": "Only the gatekeeper of the online demo tells a seat its number"})
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch {}
+    if '$isobject(body) || 'body.%IsA("%DynamicObject") quit ..Reply(400, {"reason": "badRequest", "error": "the body is a JSON object: seat, seats, leaseEndsInSeconds"})
+    set seat = body.seat, seats = body.seats, ends = body.leaseEndsInSeconds
+    if (seat '? 1N) || (seats '? 1N) || (seat < 1) || (seat > seats) || (ends '? 1.6N) {
+        quit ..Reply(400, {"reason": "badRequest", "error": "seat and seats are whole numbers with 1 <= seat <= seats, leaseEndsInSeconds whole seconds"})
+    }
+    set z = $ztimestamp, now = (($piece(z, ",") - 47117) * 86400) + ($piece(z, ",", 2) \ 1)
+    set ^DockDoor("demo") = {"seat": (+seat), "seats": (+seats), "leaseEndsAt": (now + ends)}.%ToJSON()
+    quit ..Reply(200, {"seat": (+seat), "seats": (+seats), "leaseEndsInSeconds": (+ends)})
 }
 
 /// The scans of the door need the resource DockDoor_Gate; the scanner (role DockDoorScanner) gets 403 on every other

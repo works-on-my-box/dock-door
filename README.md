@@ -95,6 +95,7 @@ Sam's user: `sam`, password `dockdoor` (another one: `SAM_PASSWORD=... ./setup.s
 - `src/bi/DockDoorWarehouse.xml` — the IRIS BI dashboard and its pivot tables; `src/web/` — Sam's page (`index.html`, `door.js`) and the page of tasks 1–4 (`tasks.html`, `page.js`); `src/dashboard/workbench-layout.json` — the same KPIs as tiles for the SCO Workbench dashboard page.
 - `tools/fetch_dataset.py` — fetches the 17 files of the contest snapshot into `dataset/`, each checked against `tools/dataset.sha256`.
 - `test.sh`, `tests/run.py` (runner and helpers), `tests/test_task*.py` (one file per task).
+- `docker-compose.demo.yml`, `gatekeeper/` — the online demo: a seat (an instance of the app with its own SCO, on a network of its own) for every visitor, behind the gatekeeper `gatekeeper/gatekeeper.py` (Python standard library), which holds the seat while the tab is open and visible, starts it over when it is set free and shows a waiting page with a line when every seat is taken; `tests/test_gatekeeper.py` checks it on stub seats, without SCO.
 
 ## Acknowledgements and licenses
 
