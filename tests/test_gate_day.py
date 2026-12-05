@@ -6,8 +6,9 @@ tools/gate_files.py makes, byte for byte.
 
 1. day.json follows its rules, checked from the CSV files: a notice for every truck in transit with the label
    date of the rule and one scenario line with a short label; the trucks promised for asOf arrive at their hours,
-   each line a lot with the label date of its notice and a zone; one candy lot by the door in a damp hour of the
-   sample forecast, moved 20 minutes later.
+   each line a lot with the label date of its notice and a zone; the first candy lot in a damp hour of the sample
+   forecast is put by the door and moved 20 minutes later. The scenario facts (the short line on a4d7b9fc, the
+   hours of a4d7b9fc and cbe56f78) are checked on the contest snapshot only.
 2. The five groups of numbers of the judge's path are counted again here, a second way (timestamps, exact
    fractions, the windows and usual delays of tests/test_gate_numbers.py), and must equal tests/gate_day.py: the
    price of turning back the short label, whom to call first and what each missing truck brings, the questions
@@ -49,8 +50,8 @@ def read_gate(name):
         return json.load(f)
 
 
-def check_day(t, day, folder, as_of, status):
-    """1. The records of day.json against their rules."""
+def check_day(t, day, folder, as_of, status, snapshot):
+    """1. The records of day.json against their rules; the scenario facts on the contest snapshot only."""
     start = ts(as_of)
     products = {r["ID"]: r for r in rows(folder, "products.csv")}
     shipments = {r["ID"]: r for r in rows(folder, "supplyShipments.csv")}
@@ -78,18 +79,23 @@ def check_day(t, day, folder, as_of, status):
                 labels[(i, l["lineNumber"])] = (days, longest[l["item"]])
     t.check_map("day: label date = promised day + the longest shelf life left among the lots in stock on asOf",
                 {k: v[1] for k, v in labels.items()}, {k: v[0] for k, v in labels.items()})
-    t.check("day: one scenario line with a short label: Candy Canes on a4d7b9fc, 17 days", [("a4d7b9fc", "PART001", 17)],
-            short)
+    if snapshot:
+        t.check("day: one scenario line with a short label: Candy Canes on a4d7b9fc, 17 days",
+                [("a4d7b9fc", "PART001", 17)], short)
 
     due = sorted(i for i in status if ts(shipments[i]["CommittedDeliveryDate"]).date() == start.date())
     arrivals = day["arrivals"]
     t.check("day: the trucks promised for asOf arrive, each once", due, sorted(a["shipmentId"] for a in arrivals))
     hours = {a["shipmentId"][:8]: ts(a["at"]) for a in arrivals}
-    t.check("day: a4d7b9fc at 09:20, cbe56f78 at 09:40, the others after 10:00 on asOf",
-            [start.replace(hour=9, minute=20), start.replace(hour=9, minute=40)] + [True] * (len(hours) - 2),
-            [hours.get("a4d7b9fc"), hours.get("cbe56f78")] +
-            [start.replace(hour=10) < h < start + timedelta(days=1) for k, h in sorted(hours.items())
-             if k not in ("a4d7b9fc", "cbe56f78")])
+    if snapshot:
+        t.check("day: a4d7b9fc at 09:20, cbe56f78 at 09:40, the others after 10:00 on asOf",
+                [start.replace(hour=9, minute=20), start.replace(hour=9, minute=40)] + [True] * (len(hours) - 2),
+                [hours.get("a4d7b9fc"), hours.get("cbe56f78")] +
+                [start.replace(hour=10) < h < start + timedelta(days=1) for k, h in sorted(hours.items())
+                 if k not in ("a4d7b9fc", "cbe56f78")])
+    else:
+        t.check("day: every truck arrives on asOf after the day starts", [True] * len(hours),
+                [ts(day["dayStarts"]) < h < start + timedelta(days=1) for h in hours.values()])
     lots = [(a, l) for a in arrivals for l in a["lines"]]
     t.check("day: every line of an arriving truck is a lot with its own number and the label date of its notice",
             [(a["shipmentId"], l["lineNumber"], l["quantity"],
@@ -105,20 +111,21 @@ def check_day(t, day, folder, as_of, status):
     t.check("day: damp hours = the first day of the sample forecast at 90% or more", damp, day["dampHours"]["hours"])
     soft = lambda item: products[item]["Category"] in ("Cookies", "Candy")
     door = [(a, l) for a, l in lots if l["zone"] == "DOOR"]
-    t.check("day: soft goods in the dry room, the rest on the main floor, but for one lot",
-            [("DRY" if soft(l["item"]) else "MAIN") for a, l in lots if l["zone"] != "DOOR"] + [1],
+    # the first candy lot of the day that arrives in a damp hour (on the snapshot: Peppermint Bark of 7ccb5465)
+    want = [(a, l) for a, l in sorted(lots, key=lambda x: (x[0]["at"], x[0]["shipmentId"], x[1]["lineNumber"]))
+            if products[l["item"]]["Category"] == "Candy" and ts(a["at"]).strftime("%H:00") in damp][:1]
+    t.check("day: soft goods in the dry room, the rest on the main floor, but for the lot by the door",
+            [("DRY" if soft(l["item"]) else "MAIN") for a, l in lots if l["zone"] != "DOOR"] + [len(want)],
             [l["zone"] for a, l in lots if l["zone"] != "DOOR"] + [len(door)])
-    a, l = door[0]
-    first_candy = next((a_, l_) for a_, l_ in lots
-                       if products[l_["item"]]["Category"] == "Candy" and ts(a_["at"]).strftime("%H:00") in damp)
     t.check("day: the lot by the door is the first candy lot in a damp hour, scenario, moved to the dry room 20 min later",
-            [(first_candy[1]["lotNumber"], True,
-              (ts(a["at"]) + timedelta(minutes=20)).isoformat(" "), l["lotNumber"], "DOOR", "DRY", True)],
-            [(l["lotNumber"], l.get("scenario")) + (m["at"], m["lotNumber"], m["from"], m["to"], m.get("scenario"))
-             for m in day["moves"]])
+            [(l["lotNumber"], True, (ts(a["at"]) + timedelta(minutes=20)).isoformat(" "), l["lotNumber"], "DOOR",
+              "DRY", True) for a, l in want] + [len(want)],
+            [(l["lotNumber"], l.get("scenario"), m["at"], m["lotNumber"], m["from"], m["to"], m.get("scenario"))
+             for (a, l), m in zip(door, day["moves"])] + [len(day["moves"])])
     flags = sum(1 for x in day["notices"] for l in x["lines"] if "scenario" in l) + \
         sum(1 for _, l in lots if "scenario" in l) + sum(1 for m in day["moves"] if "scenario" in m)
-    t.check("day: three scenario marks in all: the short label, the lot by the door, its move", 3, flags)
+    t.check("day: scenario marks only on the short label, the lot by the door and its move (3 on the snapshot)",
+            len(short) + 2 * len(want), flags)
 
 
 def recount(folder, day, answers, part1):
@@ -273,7 +280,8 @@ def run(t):
     day, answers = read_gate("day.json"), read_gate("recorded-answers.json")
     as_of = day["asOf"]
     part1 = tn.recount(folder, as_of)
-    check_day(t, day, folder, as_of, part1["trucks"])
+    snapshot = as_of == g.SNAPSHOT_DAY and tn.is_snapshot(folder)
+    check_day(t, day, folder, as_of, part1["trucks"], snapshot)
 
     p = gd.compute(folder, day, answers)
     again, mine = recount(folder, day, answers, part1), summary(p)
@@ -282,7 +290,7 @@ def run(t):
             t.check_map("path: counted again: " + key, again[key], mine[key])
         else:
             t.check("path: counted again: " + key, again[key], mine[key])
-    if as_of == g.SNAPSHOT_DAY and tn.is_snapshot(folder):
+    if snapshot:
         check_path(t, p)
     else:
         print("note: the numbers of the judge's path are checked only on the contest snapshot at 2026-12-11")
