@@ -1,0 +1,59 @@
+{
+ "tokens": "first 32 hex digits of HMAC-SHA256(key: data/gate/salt.txt, message: supplier name)",
+ "suppliers": [
+  {
+   "id": "SUP-0001",
+   "name": "North Pole Confections",
+   "contact": {
+    "department": "Shipping desk",
+    "email": "shipping.north-pole-confections@example.com"
+   },
+   "token": "676c2af823bbee49eac38953be6c0efa"
+  },
+  {
+   "id": "SUP-0002",
+   "name": "Golden Oven Bakery",
+   "contact": {
+    "department": "Shipping desk",
+    "email": "shipping.golden-oven-bakery@example.com"
+   },
+   "token": "bba6e5164249f44c542a40c9cc9d7afb"
+  },
+  {
+   "id": "SUP-0003",
+   "name": "Cocoa Ridge Chocolatiers",
+   "contact": {
+    "department": "Shipping desk",
+    "email": "shipping.cocoa-ridge-chocolatiers@example.com"
+   },
+   "token": "07fec53097de9097068a220cb0d13a1f"
+  },
+  {
+   "id": "SUP-0004",
+   "name": "Harvest Hollow Nut Co.",
+   "contact": {
+    "department": "Shipping desk",
+    "email": "shipping.harvest-hollow-nut-co@example.com"
+   },
+   "token": "71a300e9e04f4dd22b3ce17b28f80c58"
+  },
+  {
+   "id": "SUP-0005",
+   "name": "Prairie Crunch Snacks",
+   "contact": {
+    "department": "Shipping desk",
+    "email": "shipping.prairie-crunch-snacks@example.com"
+   },
+   "token": "cfd83f301b63c33b6ff2919f7e54e667"
+  },
+  {
+   "id": "SUP-0006",
+   "name": "Ribbon & Box Packaging",
+   "contact": {
+    "department": "Shipping desk",
+    "email": "shipping.ribbon-box-packaging@example.com"
+   },
+   "token": "7aca5affc6c615f9efaabc7e14e2d3b6"
+  }
+ ]
+}

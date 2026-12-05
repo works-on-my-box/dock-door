@@ -1,0 +1,182 @@
+{
+ "asOf": "2026-12-11",
+ "rule": "On asOf the supplier of every truck that missed its window answers once, in the order the windows closed (the earliest first, then by shipment id), at 06:00 plus 30 minutes for each truck answered before it, with the new date asOf plus the supplier's usual delay, at least one day.",
+ "answers": [
+  {
+   "shipmentId": "7e2e1d68-6408-43f8-b2c5-f445ed7b6fb2",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "from": "Shipping desk, Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-03",
+   "windowEnd": "2026-12-04",
+   "daysMissed": 7,
+   "answeredAt": "2026-12-11 06:00:00",
+   "newDate": "2026-12-12"
+  },
+  {
+   "shipmentId": "b78908ef-5515-4f50-949d-a0eedda86a21",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "from": "Shipping desk, Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-02",
+   "windowEnd": "2026-12-04",
+   "daysMissed": 7,
+   "answeredAt": "2026-12-11 06:30:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "43e9dae9-06d5-4746-b104-cbab2fdcd4ac",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "from": "Shipping desk, North Pole Confections",
+   "promisedDate": "2026-12-04",
+   "windowEnd": "2026-12-06",
+   "daysMissed": 5,
+   "answeredAt": "2026-12-11 07:00:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "4880f782-a093-4811-b278-ee26e376108c",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "from": "Shipping desk, Ribbon & Box Packaging",
+   "promisedDate": "2026-12-04",
+   "windowEnd": "2026-12-06",
+   "daysMissed": 5,
+   "answeredAt": "2026-12-11 07:30:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "ac0411e8-9d61-4453-8329-91a0996624e9",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "from": "Shipping desk, Prairie Crunch Snacks",
+   "promisedDate": "2026-12-05",
+   "windowEnd": "2026-12-07",
+   "daysMissed": 4,
+   "answeredAt": "2026-12-11 08:00:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "311be9a4-af9e-48b9-bca2-cd1cd3b9449c",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "from": "Shipping desk, Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-06",
+   "windowEnd": "2026-12-08",
+   "daysMissed": 3,
+   "answeredAt": "2026-12-11 08:30:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "df41b076-8b14-495c-88f9-f663f67ffe9a",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "from": "Shipping desk, Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-07",
+   "windowEnd": "2026-12-08",
+   "daysMissed": 3,
+   "answeredAt": "2026-12-11 09:00:00",
+   "newDate": "2026-12-12"
+  },
+  {
+   "shipmentId": "182704d3-50de-436a-a54f-e58d9c3b041c",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "from": "Shipping desk, Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-08",
+   "windowEnd": "2026-12-09",
+   "daysMissed": 2,
+   "answeredAt": "2026-12-11 09:30:00",
+   "newDate": "2026-12-12"
+  },
+  {
+   "shipmentId": "a9666c60-74c4-42e7-b14b-50ac26084815",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "from": "Shipping desk, Golden Oven Bakery",
+   "promisedDate": "2026-12-07",
+   "windowEnd": "2026-12-09",
+   "daysMissed": 2,
+   "answeredAt": "2026-12-11 10:00:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "af78567f-062e-4bcc-9542-16c4edd138f4",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "from": "Shipping desk, Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-08",
+   "windowEnd": "2026-12-09",
+   "daysMissed": 2,
+   "answeredAt": "2026-12-11 10:30:00",
+   "newDate": "2026-12-12"
+  },
+  {
+   "shipmentId": "b6eae122-a999-4441-90c8-19e925c10a57",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "from": "Shipping desk, Golden Oven Bakery",
+   "promisedDate": "2026-12-07",
+   "windowEnd": "2026-12-09",
+   "daysMissed": 2,
+   "answeredAt": "2026-12-11 11:00:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "c89ef38d-30d5-4356-bbae-3f30cff75ef1",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "from": "Shipping desk, Prairie Crunch Snacks",
+   "promisedDate": "2026-12-07",
+   "windowEnd": "2026-12-09",
+   "daysMissed": 2,
+   "answeredAt": "2026-12-11 11:30:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "317ecdbc-baa3-404d-8e0b-950e74b99c3d",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "from": "Shipping desk, Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-08",
+   "windowEnd": "2026-12-10",
+   "daysMissed": 1,
+   "answeredAt": "2026-12-11 12:00:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "7754ad7c-dda7-4931-b9c2-82673d2e8f26",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "from": "Shipping desk, Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-09",
+   "windowEnd": "2026-12-10",
+   "daysMissed": 1,
+   "answeredAt": "2026-12-11 12:30:00",
+   "newDate": "2026-12-12"
+  },
+  {
+   "shipmentId": "c7ebaac4-8f1e-4e68-8cc9-e4adb7848259",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "from": "Shipping desk, North Pole Confections",
+   "promisedDate": "2026-12-08",
+   "windowEnd": "2026-12-10",
+   "daysMissed": 1,
+   "answeredAt": "2026-12-11 13:00:00",
+   "newDate": "2026-12-13"
+  },
+  {
+   "shipmentId": "d9882c88-e199-4d8b-a7c6-42243814230c",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "from": "Shipping desk, Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-09",
+   "windowEnd": "2026-12-10",
+   "daysMissed": 1,
+   "answeredAt": "2026-12-11 13:30:00",
+   "newDate": "2026-12-12"
+  }
+ ]
+}
