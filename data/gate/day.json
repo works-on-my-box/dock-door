@@ -1,0 +1,2366 @@
+{
+ "asOf": "2026-12-11",
+ "dayStarts": "2026-12-11 09:00:00",
+ "rules": {
+  "labelDate": "label date = promised day + the longest shelf life left among the lots of that item in stock on asOf (whole days; lots of productInventory.csv with a quantity above 0). One scenario line has a short label: Candy Canes on a4d7b9fc, 17 days.",
+  "arrivals": "The trucks promised for asOf arrive on asOf: a4d7b9fc at 09:20, cbe56f78 at 09:40, the others from 10:20 every 20 minutes in shipment id order. Every line is a lot: LOT-<asOf>-<first 8 digits of the shipment id>-<line number>, with the label date of the notice.",
+  "zones": "Soft goods (Cookies, Candy) go to the dry room, the forecast of the day being damp; the rest to the main floor. One exception: the first candy lot that arrives in a damp hour is put by the door and moved to the dry room 20 minutes later.",
+  "questions": "The supplier of a truck that missed its window is asked at 17:00 of the day the window closed (its last day, plus the 8 hours of the on-time rule); silent for more than 24 hours, the question goes to Sam. The answers: data/gate/recorded-answers.json."
+ },
+ "zones": {
+  "DOOR": "by the door, draughty",
+  "DRY": "the dry room",
+  "MAIN": "the main floor"
+ },
+ "dampHours": {
+  "source": "data/weather/open-meteo-sample.json, its first day on asOf (sample forecast), relative humidity 90% or more",
+  "hours": [
+   "10:00",
+   "11:00",
+   "12:00",
+   "13:00",
+   "14:00",
+   "15:00",
+   "16:00",
+   "17:00",
+   "18:00",
+   "20:00",
+   "21:00",
+   "23:00"
+  ]
+ },
+ "notices": [
+  {
+   "shipmentId": "b78908ef-5515-4f50-949d-a0eedda86a21",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-02",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 460,
+     "labelDate": "2027-01-10"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 440,
+     "labelDate": "2027-01-18"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 190,
+     "labelDate": "2027-01-17"
+    }
+   ]
+  },
+  {
+   "shipmentId": "7e2e1d68-6408-43f8-b2c5-f445ed7b6fb2",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-03",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 280,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "43e9dae9-06d5-4746-b104-cbab2fdcd4ac",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-04",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 390,
+     "labelDate": "2027-01-16"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 260,
+     "labelDate": "2027-01-19"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 220,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "4880f782-a093-4811-b278-ee26e376108c",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-04",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 430,
+     "labelDate": "2027-01-20"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 170,
+     "labelDate": "2027-01-11"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 450,
+     "labelDate": "2027-01-17"
+    }
+   ]
+  },
+  {
+   "shipmentId": "ac0411e8-9d61-4453-8329-91a0996624e9",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-05",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 410,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "311be9a4-af9e-48b9-bca2-cd1cd3b9449c",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-06",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 110,
+     "labelDate": "2027-01-24"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 220,
+     "labelDate": "2027-01-22"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 170,
+     "labelDate": "2027-01-22"
+    }
+   ]
+  },
+  {
+   "shipmentId": "a9666c60-74c4-42e7-b14b-50ac26084815",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-07",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 300,
+     "labelDate": "2027-01-15"
+    }
+   ]
+  },
+  {
+   "shipmentId": "b6eae122-a999-4441-90c8-19e925c10a57",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-07",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 450,
+     "labelDate": "2027-01-26"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 190,
+     "labelDate": "2027-01-14"
+    }
+   ]
+  },
+  {
+   "shipmentId": "df41b076-8b14-495c-88f9-f663f67ffe9a",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-07",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 260,
+     "labelDate": "2027-01-27"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 120,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "c89ef38d-30d5-4356-bbae-3f30cff75ef1",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-07",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 300,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "c7ebaac4-8f1e-4e68-8cc9-e4adb7848259",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-08",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 310,
+     "labelDate": "2027-01-24"
+    }
+   ]
+  },
+  {
+   "shipmentId": "182704d3-50de-436a-a54f-e58d9c3b041c",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-08",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 500,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "af78567f-062e-4bcc-9542-16c4edd138f4",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-08",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 380,
+     "labelDate": "2027-01-16"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 150,
+     "labelDate": "2027-01-24"
+    }
+   ]
+  },
+  {
+   "shipmentId": "317ecdbc-baa3-404d-8e0b-950e74b99c3d",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-08",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 150,
+     "labelDate": "2027-01-15"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 180,
+     "labelDate": "2027-01-27"
+    }
+   ]
+  },
+  {
+   "shipmentId": "7754ad7c-dda7-4931-b9c2-82673d2e8f26",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-09",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 350,
+     "labelDate": "2027-01-27"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 380,
+     "labelDate": "2027-01-17"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 450,
+     "labelDate": "2027-01-27"
+    }
+   ]
+  },
+  {
+   "shipmentId": "d9882c88-e199-4d8b-a7c6-42243814230c",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-09",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 60,
+     "labelDate": "2027-01-28"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 370,
+     "labelDate": "2027-01-25"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 440,
+     "labelDate": "2028-12-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "b5c24830-766b-4038-9ed0-409b630cd746",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-10",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 380,
+     "labelDate": "2027-01-26"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 330,
+     "labelDate": "2027-01-18"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 390,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "98699ba0-11b8-4f7b-a132-0efe4d4c1130",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-10",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 120,
+     "labelDate": "2027-01-26"
+    }
+   ]
+  },
+  {
+   "shipmentId": "ae2c3c9d-22be-4326-8002-03889f7848cf",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-10",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 240,
+     "labelDate": "2027-01-18"
+    }
+   ]
+  },
+  {
+   "shipmentId": "be9cb7cb-6875-4cc7-b13c-61eb7257cbc2",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-10",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 440,
+     "labelDate": "2027-01-30"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 300,
+     "labelDate": "2027-01-18"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 150,
+     "labelDate": "2027-01-22"
+    }
+   ]
+  },
+  {
+   "shipmentId": "41f3113d-670f-42db-973a-b5e08a669f5e",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-10",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 470,
+     "labelDate": "2027-01-26"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 170,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "50777ba6-8964-49d1-9609-252fd06f8662",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-10",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 80,
+     "labelDate": "2027-01-27"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 230,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "7ccb5465-cf07-491b-8b86-c33c83ec6c84",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-11",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 80,
+     "labelDate": "2027-01-29"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 110,
+     "labelDate": "2027-01-27"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 280,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "a4d7b9fc-95b6-4c94-b1f9-dbc8a34f44d0",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-11",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 430,
+     "labelDate": "2026-12-28",
+     "scenario": true
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 220,
+     "labelDate": "2027-01-18"
+    }
+   ]
+  },
+  {
+   "shipmentId": "88afe7d8-9da5-4464-8338-5608edf662f8",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-11",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 420,
+     "labelDate": "2027-01-30"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 190,
+     "labelDate": "2027-01-18"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 330,
+     "labelDate": "2027-01-27"
+    }
+   ]
+  },
+  {
+   "shipmentId": "5b1c8fb2-64ba-4889-917c-892b773c6cc0",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-11",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 160,
+     "labelDate": "2027-01-19"
+    }
+   ]
+  },
+  {
+   "shipmentId": "cbe56f78-404e-4c9c-9dae-1df0fc329629",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-11",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 310,
+     "labelDate": "2027-01-23"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 210,
+     "labelDate": "2028-12-05"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 260,
+     "labelDate": "2027-01-19"
+    }
+   ]
+  },
+  {
+   "shipmentId": "8a70ac11-cae3-4083-a547-fa60f790c939",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 440,
+     "labelDate": "2027-01-24"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 90,
+     "labelDate": "2027-01-20"
+    }
+   ]
+  },
+  {
+   "shipmentId": "c76bc46b-ed26-4b14-8296-a9777bc43442",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 240,
+     "labelDate": "2027-01-19"
+    }
+   ]
+  },
+  {
+   "shipmentId": "cb04b498-f0a9-4a12-a645-0b17e9f7972a",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 210,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "12e69148-9dee-4476-86ef-f1c0dd3b57e1",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 470,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "c79670cf-b867-4f7a-b97c-a586053de77d",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 90,
+     "labelDate": "2027-01-20"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 50,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "6fe7e02d-6f23-4972-acdf-365fc163ec8a",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 186,
+     "labelDate": "2027-01-20"
+    }
+   ]
+  },
+  {
+   "shipmentId": "7fb4a071-7102-4b65-8403-5f6a0772981a",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 490,
+     "labelDate": "2027-01-19"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 60,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "c6d23c7e-1f67-48b8-bba8-e670e7429d79",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 60,
+     "labelDate": "2027-01-31"
+    }
+   ]
+  },
+  {
+   "shipmentId": "36e86923-ca13-47e2-ae82-f5d4acee8d44",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 390,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "74f8a164-b830-403b-8e8c-7c0a56926249",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 170,
+     "labelDate": "2027-01-29"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 480,
+     "labelDate": "2027-01-25"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 230,
+     "labelDate": "2027-01-27"
+    }
+   ]
+  },
+  {
+   "shipmentId": "f9de1a63-a3c8-48e5-bf84-499f5724b85b",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-12",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 260,
+     "labelDate": "2027-01-20"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 490,
+     "labelDate": "2027-01-19"
+    }
+   ]
+  },
+  {
+   "shipmentId": "16e41dfe-ba95-45be-bf62-c17d0a4a62e5",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 130,
+     "labelDate": "2027-01-31"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 100,
+     "labelDate": "2027-01-20"
+    }
+   ]
+  },
+  {
+   "shipmentId": "17b8b564-14e2-48da-8464-22745a22cab6",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 120,
+     "labelDate": "2027-01-28"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 370,
+     "labelDate": "2027-02-01"
+    }
+   ]
+  },
+  {
+   "shipmentId": "a24c31b3-c883-498e-9514-0cd5909d9363",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 500,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "e1c0c46b-129c-417b-9ebd-78c1ff1ae020",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 230,
+     "labelDate": "2027-01-25"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 350,
+     "labelDate": "2027-01-31"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 300,
+     "labelDate": "2027-01-20"
+    }
+   ]
+  },
+  {
+   "shipmentId": "e5e62727-1c2f-4ff0-b653-160e7d1506ea",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 34,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "1c3f92d6-a4a1-4a0a-bd3e-2e4d4ad13e32",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 150,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "49423031-534b-488d-a2ab-e76f78c02d69",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 80,
+     "labelDate": "2027-02-02"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 320,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "4cd3e766-dbdf-44e9-b0ff-274b88b0dee0",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 80,
+     "labelDate": "2027-01-29"
+    }
+   ]
+  },
+  {
+   "shipmentId": "39871243-8948-4337-b61f-3e991f78ceb7",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 420,
+     "labelDate": "2027-01-26"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 300,
+     "labelDate": "2027-01-21"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 340,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "81b8b7b9-c823-4381-a91b-d9d44fc91f95",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 260,
+     "labelDate": "2028-12-07"
+    }
+   ]
+  },
+  {
+   "shipmentId": "a91f55ee-528e-43a5-9dfc-97b445ea05e6",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 117,
+     "labelDate": "2028-12-07"
+    }
+   ]
+  },
+  {
+   "shipmentId": "74af45e4-0537-4c8c-87ae-be03c9bb69c7",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-13",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 200,
+     "labelDate": "2027-01-26"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 200,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "4015d555-7e23-4e12-9a31-11c7856e7381",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 44,
+     "labelDate": "2027-01-21"
+    }
+   ]
+  },
+  {
+   "shipmentId": "b9260673-f4ce-4df0-bba6-f456504381cb",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 110,
+     "labelDate": "2027-01-27"
+    }
+   ]
+  },
+  {
+   "shipmentId": "f6db5246-03f6-48b9-ae77-832c96cdd335",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 230,
+     "labelDate": "2027-01-29"
+    }
+   ]
+  },
+  {
+   "shipmentId": "c535e132-c57c-4068-a2c8-3da8da0745e7",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 160,
+     "labelDate": "2027-01-22"
+    }
+   ]
+  },
+  {
+   "shipmentId": "313fe7b5-b269-44cf-b499-28260d37ac9b",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 440,
+     "labelDate": "2027-02-03"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 160,
+     "labelDate": "2028-12-08"
+    }
+   ]
+  },
+  {
+   "shipmentId": "515b303b-939d-4ccf-9ea2-f3106eb2e163",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 500,
+     "labelDate": "2027-01-27"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 440,
+     "labelDate": "2027-01-30"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 130,
+     "labelDate": "2027-01-21"
+    }
+   ]
+  },
+  {
+   "shipmentId": "aed439aa-f74d-4526-be27-55d728cde826",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 340,
+     "labelDate": "2027-01-31"
+    }
+   ]
+  },
+  {
+   "shipmentId": "eaeee8d5-a878-4f44-81fe-fe4af7230f85",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 210,
+     "labelDate": "2027-01-22"
+    }
+   ]
+  },
+  {
+   "shipmentId": "12071144-abe7-454d-af11-00c8880ed942",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 340,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 370,
+     "labelDate": "2027-02-01"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 50,
+     "labelDate": "2027-01-30"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 350,
+     "labelDate": "2027-01-22"
+    }
+   ]
+  },
+  {
+   "shipmentId": "edfb787c-8f6c-40d4-b024-dbcf19349821",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 400,
+     "labelDate": "2027-01-30"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 450,
+     "labelDate": "2027-02-01"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 330,
+     "labelDate": "2027-01-27"
+    }
+   ]
+  },
+  {
+   "shipmentId": "47521e05-8703-4c69-9a4c-9bd95cf1854c",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 277,
+     "labelDate": "2027-01-21"
+    }
+   ]
+  },
+  {
+   "shipmentId": "494115d5-9fe1-4145-855c-f073c22a4d7f",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 49,
+     "labelDate": "2027-01-22"
+    }
+   ]
+  },
+  {
+   "shipmentId": "615c8e4e-bd7c-45e2-83f3-d7701bc766ff",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 140,
+     "labelDate": "2027-02-01"
+    }
+   ]
+  },
+  {
+   "shipmentId": "b92202a7-d322-48b0-928c-cf5b73afed17",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-14",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 218,
+     "labelDate": "2027-02-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "1a2c5e98-262c-4ae9-b0a0-178b0b37234e",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 160,
+     "labelDate": "2027-01-22"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 290,
+     "labelDate": "2027-02-02"
+    }
+   ]
+  },
+  {
+   "shipmentId": "51ea7486-01de-4c41-97c5-3b81ee012869",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 250,
+     "labelDate": "2027-01-30"
+    }
+   ]
+  },
+  {
+   "shipmentId": "8fcbbf79-eaeb-42a2-b386-b5926f5c2278",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 80,
+     "labelDate": "2027-02-02"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 100,
+     "labelDate": "2027-02-02"
+    }
+   ]
+  },
+  {
+   "shipmentId": "26bf8cbf-13f4-4a16-b39c-dccc47304b4d",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 70,
+     "labelDate": "2027-02-03"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 450,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "b4983ee8-64a8-4888-93c9-6b1ad13c527f",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 151,
+     "labelDate": "2028-12-09"
+    }
+   ]
+  },
+  {
+   "shipmentId": "f9cf1253-8c6c-4b4b-9218-20d123d66fe0",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 280,
+     "labelDate": "2027-01-31"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 310,
+     "labelDate": "2027-01-23"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 400,
+     "labelDate": "2027-02-02"
+    }
+   ]
+  },
+  {
+   "shipmentId": "486cdfdf-2121-4ed6-8947-dc30c52b4c28",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 370,
+     "labelDate": "2027-01-30"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 210,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "49ca7d74-01bb-42f7-8965-e219fb914abf",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 151,
+     "labelDate": "2027-02-04"
+    }
+   ]
+  },
+  {
+   "shipmentId": "70a70c59-a128-498b-b322-008e583038dc",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-15",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 450,
+     "labelDate": "2027-01-22"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 220,
+     "labelDate": "2027-02-03"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 480,
+     "labelDate": "2027-02-01"
+    }
+   ]
+  },
+  {
+   "shipmentId": "50e26d01-40e8-457a-a37e-1acb5f0f3b70",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 80,
+     "labelDate": "2027-01-24"
+    }
+   ]
+  },
+  {
+   "shipmentId": "807ac1b0-2006-4747-9a50-be6afa19d467",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 320,
+     "labelDate": "2027-01-29"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 270,
+     "labelDate": "2027-01-31"
+    }
+   ]
+  },
+  {
+   "shipmentId": "e775631c-46da-48c7-9e07-be8c7fed17a1",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 50,
+     "labelDate": "2027-02-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "de01bd98-7ebd-4d01-9973-51ddff3ed347",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 360,
+     "labelDate": "2027-02-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "80ee1cef-aafa-48eb-8569-746203cf826f",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 300,
+     "labelDate": "2027-02-04"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 240,
+     "labelDate": "2027-01-29"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 220,
+     "labelDate": "2027-02-02"
+    }
+   ]
+  },
+  {
+   "shipmentId": "822ba292-11dc-4e01-a12c-ea9845c23082",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 250,
+     "labelDate": "2028-12-10"
+    }
+   ]
+  },
+  {
+   "shipmentId": "5b2b1e26-e10d-48fc-90d2-22e30e4f4551",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 270,
+     "labelDate": "2027-01-24"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 280,
+     "labelDate": "2028-12-10"
+    }
+   ]
+  },
+  {
+   "shipmentId": "796c1e11-d79a-4572-a19e-51bd4e0a301b",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 33,
+     "labelDate": "2027-01-29"
+    }
+   ]
+  },
+  {
+   "shipmentId": "a7306573-ce07-446a-9771-faa4cd78d926",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 168,
+     "labelDate": "2027-02-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "460f6db3-9b81-45dd-860a-d4a97f3da18a",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 80,
+     "labelDate": "2027-01-24"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART008",
+     "name": "Dark Chocolate Santas",
+     "quantity": 400,
+     "labelDate": "2027-02-03"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 320,
+     "labelDate": "2027-01-23"
+    }
+   ]
+  },
+  {
+   "shipmentId": "99485cac-be22-483c-a199-ac602c2f8bdf",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART010",
+     "name": "Roasted Cinnamon Almonds (8 oz)",
+     "quantity": 440,
+     "labelDate": "2027-01-29"
+    }
+   ]
+  },
+  {
+   "shipmentId": "aed266ba-2633-4aea-9172-6d2b4f496fe9",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-16",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 450,
+     "labelDate": "2027-01-31"
+    }
+   ]
+  },
+  {
+   "shipmentId": "2e075bcb-f66f-4548-b1bd-c892c602bdb8",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 430,
+     "labelDate": "2027-02-01"
+    }
+   ]
+  },
+  {
+   "shipmentId": "30228a6f-5df6-4847-82c6-0dafcf16a7b4",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 120,
+     "labelDate": "2027-02-02"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 470,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "83cec37e-62fb-4075-854b-37ca435dac44",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 130,
+     "labelDate": "2027-02-02"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART009",
+     "name": "Hot Cocoa Mix (6 pk)",
+     "quantity": 210,
+     "labelDate": "2027-02-01"
+    }
+   ]
+  },
+  {
+   "shipmentId": "134ab82d-db77-45ec-9a0f-82aed5a5c664",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 420,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "d8053939-ff2c-4118-ba88-65c8e5153a15",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 129,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "e7840788-89a3-4df3-b05a-fa563482effb",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 185,
+     "labelDate": "2027-02-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "e9fc26e0-1454-4aef-b7c4-52c38d87b373",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 250,
+     "labelDate": "2027-02-02"
+    }
+   ]
+  },
+  {
+   "shipmentId": "33c6541d-2dec-482a-91db-e9a2901f1ccd",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 490,
+     "labelDate": "2027-02-03"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 90,
+     "labelDate": "2027-01-24"
+    }
+   ]
+  },
+  {
+   "shipmentId": "9a8a7021-b316-4ddc-bd75-5ec8a0be4ee5",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 490,
+     "labelDate": "2027-02-06"
+    }
+   ]
+  },
+  {
+   "shipmentId": "dadd3d5a-575a-4a1b-8b9f-034f6fc5187e",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-17",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 500,
+     "labelDate": "2027-01-25"
+    }
+   ]
+  },
+  {
+   "shipmentId": "84371816-aea7-494b-8d93-aafddc5f82a2",
+   "supplierId": "SUP-0001",
+   "supplier": "North Pole Confections",
+   "promisedDate": "2026-12-18",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 270,
+     "labelDate": "2027-02-03"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 260,
+     "labelDate": "2027-02-05"
+    }
+   ]
+  },
+  {
+   "shipmentId": "10596417-dd97-4670-b28b-33cf6ec09863",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-18",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 251,
+     "labelDate": "2027-02-03"
+    }
+   ]
+  },
+  {
+   "shipmentId": "1c928c23-a9d8-4535-98aa-eed87c77acc2",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-18",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 200,
+     "labelDate": "2027-01-26"
+    }
+   ]
+  },
+  {
+   "shipmentId": "51c8e409-2eed-41fb-8d49-3b019809dd0e",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-18",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 304,
+     "labelDate": "2027-01-26"
+    }
+   ]
+  },
+  {
+   "shipmentId": "3b54a2d2-bdb7-4da8-80a7-f3e90a260794",
+   "supplierId": "SUP-0005",
+   "supplier": "Prairie Crunch Snacks",
+   "promisedDate": "2026-12-18",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 23,
+     "labelDate": "2027-02-05"
+    }
+   ]
+  },
+  {
+   "shipmentId": "6fe16cd1-66da-4cb7-a94c-0a99f1e78d5c",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "promisedDate": "2026-12-19",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 130,
+     "labelDate": "2027-02-05"
+    }
+   ]
+  },
+  {
+   "shipmentId": "9a07807f-88d4-45db-b56d-d406f500c891",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-19",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART006",
+     "name": "Shortbread Tin",
+     "quantity": 200,
+     "labelDate": "2027-02-05"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 330,
+     "labelDate": "2027-02-04"
+    }
+   ]
+  },
+  {
+   "shipmentId": "b4d1db98-a3e6-4c0c-80a5-1486e941356c",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-19",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 400,
+     "labelDate": "2027-02-06"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 460,
+     "labelDate": "2027-01-27"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 150,
+     "labelDate": "2027-02-08"
+    }
+   ]
+  },
+  {
+   "shipmentId": "99571a54-2447-4517-bc51-04cd31d803c3",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-20",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART004",
+     "name": "Gingerbread Cookies (10 ct)",
+     "quantity": 460,
+     "labelDate": "2027-02-05"
+    }
+   ]
+  },
+  {
+   "shipmentId": "9d64816e-53bc-43c0-b9af-0045c19d43a7",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-20",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 220,
+     "labelDate": "2027-01-28"
+    }
+   ]
+  },
+  {
+   "shipmentId": "ff18ade3-4575-47bd-93af-0d4ec7e3e3c4",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-20",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART014",
+     "name": "Cranberry Granola Bars (6 ct)",
+     "quantity": 490,
+     "labelDate": "2027-02-09"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART013",
+     "name": "Caramel Popcorn Tin",
+     "quantity": 170,
+     "labelDate": "2027-02-07"
+    }
+   ]
+  },
+  {
+   "shipmentId": "f4d42743-8302-4e8e-b8ee-ae50ae402518",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "promisedDate": "2026-12-21",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 235,
+     "labelDate": "2027-02-06"
+    }
+   ]
+  },
+  {
+   "shipmentId": "1aae842e-5850-423d-b6a2-18ee6535b151",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "promisedDate": "2026-12-21",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 260,
+     "labelDate": "2027-01-29"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART007",
+     "name": "Milk Chocolate Truffles (12 ct)",
+     "quantity": 190,
+     "labelDate": "2027-02-06"
+    }
+   ]
+  },
+  {
+   "shipmentId": "190f9f52-8de6-4678-932d-a945ba701d12",
+   "supplierId": "SUP-0006",
+   "supplier": "Ribbon & Box Packaging",
+   "promisedDate": "2026-12-21",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART003",
+     "name": "Butter Sugar Cookies (12 ct)",
+     "quantity": 250,
+     "labelDate": "2027-01-29"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 150,
+     "labelDate": "2028-12-15"
+    }
+   ]
+  }
+ ],
+ "arrivals": [
+  {
+   "shipmentId": "a4d7b9fc-95b6-4c94-b1f9-dbc8a34f44d0",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "at": "2026-12-11 09:20:00",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 430,
+     "lotNumber": "LOT-20261211-a4d7b9fc-10",
+     "labelDate": "2026-12-28",
+     "zone": "DRY"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 220,
+     "lotNumber": "LOT-20261211-a4d7b9fc-20",
+     "labelDate": "2027-01-18",
+     "zone": "MAIN"
+    }
+   ]
+  },
+  {
+   "shipmentId": "cbe56f78-404e-4c9c-9dae-1df0fc329629",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "at": "2026-12-11 09:40:00",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART012",
+     "name": "Mixed Holiday Nuts (16 oz)",
+     "quantity": 310,
+     "lotNumber": "LOT-20261211-cbe56f78-10",
+     "labelDate": "2027-01-23",
+     "zone": "MAIN"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART001",
+     "name": "Candy Canes (12 ct)",
+     "quantity": 210,
+     "lotNumber": "LOT-20261211-cbe56f78-20",
+     "labelDate": "2028-12-05",
+     "zone": "DRY"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 260,
+     "lotNumber": "LOT-20261211-cbe56f78-30",
+     "labelDate": "2027-01-19",
+     "zone": "DRY"
+    }
+   ]
+  },
+  {
+   "shipmentId": "5b1c8fb2-64ba-4889-917c-892b773c6cc0",
+   "supplierId": "SUP-0004",
+   "supplier": "Harvest Hollow Nut Co.",
+   "at": "2026-12-11 10:20:00",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART005",
+     "name": "Gingerbread House Kit",
+     "quantity": 160,
+     "lotNumber": "LOT-20261211-5b1c8fb2-10",
+     "labelDate": "2027-01-19",
+     "zone": "DRY"
+    }
+   ]
+  },
+  {
+   "shipmentId": "7ccb5465-cf07-491b-8b86-c33c83ec6c84",
+   "supplierId": "SUP-0002",
+   "supplier": "Golden Oven Bakery",
+   "at": "2026-12-11 10:40:00",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART016",
+     "name": "Gift Basket & Wrap Set",
+     "quantity": 80,
+     "lotNumber": "LOT-20261211-7ccb5465-10",
+     "labelDate": "2027-01-29",
+     "zone": "MAIN"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 110,
+     "lotNumber": "LOT-20261211-7ccb5465-20",
+     "labelDate": "2027-01-27",
+     "zone": "DOOR",
+     "scenario": true
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 280,
+     "lotNumber": "LOT-20261211-7ccb5465-30",
+     "labelDate": "2027-01-30",
+     "zone": "MAIN"
+    }
+   ]
+  },
+  {
+   "shipmentId": "88afe7d8-9da5-4464-8338-5608edf662f8",
+   "supplierId": "SUP-0003",
+   "supplier": "Cocoa Ridge Chocolatiers",
+   "at": "2026-12-11 11:00:00",
+   "lines": [
+    {
+     "lineNumber": 10,
+     "item": "PART015",
+     "name": "Chocolate Covered Pretzels (8 oz)",
+     "quantity": 420,
+     "lotNumber": "LOT-20261211-88afe7d8-10",
+     "labelDate": "2027-01-30",
+     "zone": "MAIN"
+    },
+    {
+     "lineNumber": 20,
+     "item": "PART011",
+     "name": "Honey Roasted Cashews (8 oz)",
+     "quantity": 190,
+     "lotNumber": "LOT-20261211-88afe7d8-20",
+     "labelDate": "2027-01-18",
+     "zone": "MAIN"
+    },
+    {
+     "lineNumber": 30,
+     "item": "PART002",
+     "name": "Peppermint Bark (8 oz)",
+     "quantity": 330,
+     "lotNumber": "LOT-20261211-88afe7d8-30",
+     "labelDate": "2027-01-27",
+     "zone": "DRY"
+    }
+   ]
+  }
+ ],
+ "moves": [
+  {
+   "at": "2026-12-11 11:00:00",
+   "shipmentId": "7ccb5465-cf07-491b-8b86-c33c83ec6c84",
+   "lotNumber": "LOT-20261211-7ccb5465-20",
+   "item": "PART002",
+   "name": "Peppermint Bark (8 oz)",
+   "from": "DOOR",
+   "to": "DRY",
+   "scenario": true
+  }
+ ]
+}
