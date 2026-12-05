@@ -1,0 +1,23 @@
+{
+  "name": "ExpiringInventoryUnits",
+  "label": "Expiring inventory, units",
+  "description": "Warehouse stock (units) in lots that cannot be shipped on asOf by the next-expiring lot rule, by reason: Expired, or Too soon to ship (expires within 3 weeks)",
+  "type": "DeepSee",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "cube": "WarehouseStockCube",
+    "kpiMeasure": "totalQuantity",
+    "valueType": "raw",
+    "kpiConditions": [
+      "{[shipRule].[H1].[status].&[Expired],[shipRule].[H1].[status].&[Too soon to ship]}",
+      "[siteLocationHierarchy].[H1].[siteLocationId].&[LOC-WARE-001]"
+    ],
+    "kpiDimensions": [
+      { "name": "reason", "label": "Reason", "cubeDimension": "[shipRule].[H1].[status]" },
+      { "name": "category", "label": "Category", "cubeDimension": "[productCategory].[H1].[Category]" },
+      { "name": "item", "label": "Item", "cubeDimension": "[productCategory].[H1].[productId]" }
+    ]
+  }
+}

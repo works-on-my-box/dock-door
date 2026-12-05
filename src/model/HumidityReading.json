@@ -1,0 +1,11 @@
+{
+  "objectName": "HumidityReading",
+  "description": "Hourly relative humidity at an SCO location from a weather source, observed or forecast",
+  "attributes": [
+    { "name": "locationId", "dataType": "String", "required": 1, "description": "SCO location uid of the warehouse" },
+    { "name": "readingTime", "dataType": "DateTime", "required": 1, "description": "Hour of the reading, local time of the location" },
+    { "name": "relativeHumidity", "dataType": "Integer", "required": 0, "description": "Relative humidity at 2 m in percent" },
+    { "name": "kind", "dataType": "String", "required": 0, "description": "observed (the hour had passed when fetched) or forecast" },
+    { "name": "source", "dataType": "String", "required": 0, "description": "Where the value came from (Open Meteo or the saved sample)" }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "RevenueByProduct",
+  "label": "Revenue by product",
+  "description": "Total value of active sales order lines, by product",
+  "type": "DeepSee",
+  "baseObject": "SalesOrderLine",
+  "status": "Active",
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "cube": "SalesOrderLineCube",
+    "kpiMeasure": "lineValue",
+    "valueType": "raw",
+    "kpiDimensions": [
+      {
+        "name": "product",
+        "label": "Product",
+        "cubeDimension": "[productCategory].[H1].[productName]"
+      }
+    ],
+    "kpiConditions": [
+      "[lineStatus].[H1].[lineStatus].&[Active]"
+    ]
+  }
+}

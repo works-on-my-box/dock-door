@@ -1,0 +1,9 @@
+# Line ends: LF in every clone, also on Windows with core.autocrlf=true: the scripts and configuration files run in
+# Linux containers (setup.sh, test.sh, iris.script, webgateway/CSP.*). Binary files stay as they are.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.gz binary
+*.tgz binary
+*.zip binary

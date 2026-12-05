@@ -1,0 +1,134 @@
+"""Task 3, Humidity Alerts: the feed in the SCO production loads a saved Open-Meteo answer (?replay=sample), replayed
+on the day of the screen (asOf, 07:00 at the warehouse), the KPI WarehouseDampHours counts the forecast hours at 90% or
+more, and the SCO KPI issue step keeps exactly one open issue for each very damp day of the warehouse. The expected
+numbers come from data/weather/open-meteo-sample.json, moved to asOf the same way. The dry forecast
+(data/weather/open-meteo-dry.json) is the output of tools/dry_weather.py. The live Open-Meteo run is tried once; without
+network it is reported as skipped, not as a failure. The run ends with the forecast of the dataset as the source.
+With a WeatherUrl on the service (./setup.sh: the service weather of docker-compose.yml) the source is asked over HTTP
+outside IRIS: the last run of the service asked it, the replays ask the service weather, and the service weather has
+no port on the host (WEATHER_ON_HOST, set by ./test.sh); without it the saved files are read."""
+import datetime
+import json
+import os
+import sys
+from collections import Counter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SAMPLE = os.path.join(ROOT, "data", "weather", "open-meteo-sample.json")
+DRY = os.path.join(ROOT, "data", "weather", "open-meteo-dry.json")
+REPLAY_HOUR = 7
+LOCATION = "LOC-WARE-001"
+KPI = "WarehouseDampHours"
+THRESHOLD = 90
+RUN = "/api/dock-door/humidity/run"
+
+
+def damp_days(as_of, path=SAMPLE):
+    """Very damp forecast days of a saved answer replayed on asOf at 07:00 (as the feed does): for each local day, the
+    hours at THRESHOLD% or more, the first of them and the peak humidity of the day."""
+    with open(path) as f:
+        data = json.load(f)
+    times = data["hourly"]["time"]
+    day0 = datetime.date.fromisoformat(as_of)
+    shift = day0 - (datetime.date.fromisoformat(times[0][:10]) + datetime.timedelta(days=1))
+    now_local = "{}T{:02d}:00".format(as_of, REPLAY_HOUR)
+    days = {}
+    for t, rh in zip(times, data["hourly"]["relative_humidity_2m"]):
+        t = (datetime.datetime.fromisoformat(t) + shift).strftime("%Y-%m-%dT%H:%M")
+        if rh is None or t <= now_local:
+            continue
+        d = days.setdefault(t[:10], {"hours": 0, "first": None, "peak": 0})
+        d["peak"] = max(d["peak"], int(rh))
+        if rh >= THRESHOLD:
+            d["hours"] += 1
+            d["first"] = d["first"] or t.replace("T", " ") + ":00"
+    return {d: v for d, v in days.items() if v["hours"]}
+
+
+def damp_hours_by_day(as_of):
+    return {d: v["hours"] for d, v in damp_days(as_of).items()}
+
+
+def run_sample(t):
+    status, body = t.call(RUN + "?replay=sample", method="POST")
+    return status, body, damp_hours_by_day(t.as_of)
+
+
+def open_issues(t):
+    status, issues = t.call("/api/SC/scdata/v1/issues?triggerObjectId={}&status=open".format(KPI))
+    return issues if status == 200 else []
+
+
+def day_uid(day):
+    return "HUMIDITY-{}-{}".format(LOCATION, day)
+
+
+def run(t):
+    # live Open-Meteo, one request
+    status, body = t.call(RUN, method="POST")
+    result = body.get("result", "") if isinstance(body, dict) else str(body)
+    if status == 200 and result.startswith("failed") and any(s in result for s in ("URLError", "timed out", "TimeoutError")):
+        print("skipped: task 3: live Open-Meteo run (no network)")
+    else:
+        t.check("task 3: live Open-Meteo run answers without an error",
+                (200, True), (status, "readings from open-meteo" in result and not result.startswith("failed")))
+
+    status, body, expected = run_sample(t)
+    t.check("task 3: sample run answers without an error", (200, False), (status, str(body.get("result", "failed")).startswith("failed")))
+    url = body.get("weatherUrl", "") if isinstance(body, dict) else ""
+    if url:
+        last = body.get("service", {}).get("lastRun", {})
+        t.check("task 3: the last run of the service asked its WeatherUrl {} over HTTP".format(url), (True, True),
+                (str(last.get("source", "")).startswith("http"), "readings from" in str(last.get("result", ""))))
+        t.check("task 3: replay sample asks the service weather over HTTP", "http://weather:8080/sample/v1/forecast", body.get("source"))
+        if "WEATHER_ON_HOST" in os.environ:
+            t.check("task 3: the service weather runs with no port on the host", "running", os.environ["WEATHER_ON_HOST"])
+    t.check("task 3: KPI {} = forecast hours at {}%+ in the sample replayed on asOf, 07:00".format(KPI, THRESHOLD),
+            sum(expected.values()), t.get("/api/SC/scbi/v1/kpi/values/" + KPI)["values"][0]["value"])
+    by_day = t.get("/api/SC/scbi/v1/kpi/values/{}?expandDimension=day".format(KPI))["values"]
+    label = lambda d: "{:%b} {} {}".format(d, d.day, d.year)
+    t.check_map("task 3: KPI by day",
+                {label(datetime.date.fromisoformat(d)): h for d, h in expected.items()},
+                {v["label"]: v["value"] for v in by_day if v["value"]})
+
+    issues = open_issues(t)
+    t.check_map("task 3: one open issue for each very damp day, raised by the KPI",
+                {day_uid(d): 1 for d in expected}, Counter(i.get("impactedObjectId") for i in issues))
+    got = {}
+    for i in issues:
+        _, day = t.call("/api/SC/scdata/v1/humiditydays/" + i.get("impactedObjectId", ""))
+        got[i.get("impactedObjectId")] = (i.get("issueCategory"), i.get("impactedObjectType"), len(i.get("description", "")) <= 128,
+                                          day.get("locationId") if isinstance(day, dict) else None,
+                                          day.get("veryDampHours") if isinstance(day, dict) else None)
+    t.check_map("task 3: issue category Humidity, impacted day of {}, description of 128 characters at most".format(LOCATION),
+                {day_uid(d): ("Humidity", "HumidityDay", True, LOCATION, h) for d, h in expected.items()}, got)
+    service = body.get("service", {}) if isinstance(body, dict) else {}
+    t.check("task 3: feed host DockDoor.Humidity.Service runs in the SCO production",
+            (1, 1, "OK"), (service.get("productionRunning"), service.get("enabled"), service.get("status")))
+
+    first = {i.get("impactedObjectId"): i.get("uid") for i in issues}
+    status, body, expected = run_sample(t)
+    issues = open_issues(t)
+    t.check_map("task 3: repeated run: still one open issue for each very damp day",
+                {day_uid(d): 1 for d in expected}, Counter(i.get("impactedObjectId") for i in issues))
+    again = {i.get("impactedObjectId"): i.get("uid") for i in issues}
+    t.check_map("task 3: repeated run keeps the issue of each day", first, again)
+    _, readings = t.call("/api/SC/scdata/v1/humidityreadings?locationId=" + LOCATION)
+    t.check("task 3: the readings of the replayed sample are marked sample",
+            ["sample"], sorted({r.get("source") for r in readings}) if isinstance(readings, list) else None)
+
+    # the dry forecast: the sample with every hour below 90%, the output of tools/dry_weather.py
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import dry_weather
+    with open(SAMPLE) as f, open(DRY) as g:
+        t.check("task 3: data/weather/open-meteo-dry.json is the dry sample of tools/dry_weather.py", dry_weather.dry(json.load(f)), json.load(g))
+    status, body = t.call(RUN + "?replay=dry", method="POST")
+    t.check("task 3: dry forecast: no very damp hour, no open humidity issue", (200, 0, {}),
+            (status, t.get("/api/SC/scbi/v1/kpi/values/" + KPI)["values"][0]["value"] or 0, Counter(i.get("impactedObjectId") for i in open_issues(t))))
+    t.check("task 3: a replay other than sample, dry or dataset: 400", 400, t.call(RUN + "?replay=storm", method="POST")[0])
+
+    # back to the forecast of the dataset
+    status, body = t.call(RUN + "?replay=dataset", method="POST")
+    t.check("task 3: the forecast of the dataset is the source again", (200, True),
+            (status, (body.get("source") == url if url else str(body.get("source", "")).endswith("open-meteo-sample.json"))
+             if isinstance(body, dict) else None))

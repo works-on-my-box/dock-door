@@ -1,0 +1,19 @@
+{
+  "name": "SupplierOnTimeDelivery",
+  "label": "Supplier on-time delivery",
+  "description": "Share of delivered supply shipments that arrived early or on time against the committed time of arrival (SCO rule: within 8 hours), by supplier and by purchase order",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "cube": "SupplierDeliveryCube",
+    "valueType": "percentage",
+    "kpiConditions": ["{[actualVsCommittedDelivery].[H1].[status].&[Early],[actualVsCommittedDelivery].[H1].[status].&[OnTime]}"],
+    "baseConditions": ["[actualTimeOfArrival].[H1].[value].&[Delivered]"],
+    "kpiDimensions": [
+      { "name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]" },
+      { "name": "purchaseOrder", "label": "Purchase order", "cubeDimension": "[purchaseOrder].[H1].[order]" }
+    ]
+  }
+}

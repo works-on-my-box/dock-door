@@ -1,0 +1,15 @@
+zn "%SYS"
+// the image ships superuser/SYS with "change password at next login"; keep SYS for the local dev instance
+write ##class(Security.Users).UnExpireUserPasswords("*"),!
+zn "SC"
+// the humidity objects of the SCO data model first: the app's humidity cubes are built on them
+set sc = $System.OBJ.Load("/opt/dock-door/src/DockDoor/Setup.cls", "ck")
+if 'sc { write "Compile failed",! do $system.OBJ.DisplayError(sc) do $system.Process.Terminate(, 1) }
+do ##class(DockDoor.Setup).CreateModel("/opt/dock-door/src/model")
+set sc = $System.OBJ.LoadDir("/opt/dock-door/src", "ck", .errors, 1)
+if 'sc { write "Compile failed",! do $system.OBJ.DisplayError(sc) do $system.Process.Terminate(, 1) }
+// the humidity service waits for the start of the container: its weather source runs next to it, not in the build
+set ^DockDoor("imageBuild") = 1
+do ##class(DockDoor.Setup).Run("/opt/dock-door")
+kill ^DockDoor("imageBuild")
+halt

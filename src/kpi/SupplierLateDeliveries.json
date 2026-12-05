@@ -1,0 +1,18 @@
+{
+  "name": "SupplierLateDeliveries",
+  "label": "Late supplier deliveries",
+  "description": "Delivered supply shipments that arrived more than 8 hours after the committed time of arrival, by supplier and by purchase order",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "cube": "SupplierDeliveryCube",
+    "valueType": "raw",
+    "kpiConditions": ["[actualVsCommittedDelivery].[H1].[status].&[Late]", "[actualTimeOfArrival].[H1].[value].&[Delivered]"],
+    "kpiDimensions": [
+      { "name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]" },
+      { "name": "purchaseOrder", "label": "Purchase order", "cubeDimension": "[purchaseOrder].[H1].[order]" }
+    ]
+  }
+}

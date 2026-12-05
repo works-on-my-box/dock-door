@@ -1,0 +1,11 @@
+{
+  "objectName": "HumidityDay",
+  "description": "Forecast humidity of one SCO location for one day; the WarehouseDampHours KPI raises an issue for each very damp day",
+  "attributes": [
+    { "name": "locationId", "dataType": "String", "required": 1, "description": "SCO location uid of the warehouse" },
+    { "name": "forecastDay", "dataType": "Date", "required": 1, "description": "Day of the forecast hours, local time of the location" },
+    { "name": "veryDampHours", "dataType": "Integer", "required": 0, "description": "Forecast hours of the day with relative humidity of 90 percent or more" },
+    { "name": "firstDampHour", "dataType": "DateTime", "required": 0, "description": "First forecast hour of the day with relative humidity of 90 percent or more" },
+    { "name": "peakHumidity", "dataType": "Integer", "required": 0, "description": "Highest forecast relative humidity of the day in percent" }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "ExpiringInventoryShare",
+  "label": "Expiring inventory",
+  "description": "Share of warehouse stock (units) in lots that cannot be shipped on asOf by the next-expiring lot rule: expired, or expiring within 3 weeks",
+  "type": "DeepSee",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "watchingThreshold": 10,
+  "warningThreshold": 25,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "cube": "WarehouseStockCube",
+    "kpiMeasure": "totalQuantity",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "{[shipRule].[H1].[status].&[Expired],[shipRule].[H1].[status].&[Too soon to ship]}"
+    ],
+    "baseConditions": [
+      "[siteLocationHierarchy].[H1].[siteLocationId].&[LOC-WARE-001]"
+    ],
+    "kpiDimensions": [
+      { "name": "category", "label": "Category", "cubeDimension": "[productCategory].[H1].[Category]" },
+      { "name": "item", "label": "Item", "cubeDimension": "[productCategory].[H1].[productId]" }
+    ]
+  }
+}

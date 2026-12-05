@@ -1,0 +1,56 @@
+# the compose project dock-door: containers dock-door-sco-1, dock-door-weather-1 and dock-door-webgateway-1
+name: dock-door
+
+services:
+  sco:
+    build:
+      context: .
+      args:
+        DEMO_LOGIN: ${DEMO_LOGIN:-1}
+        # where the 17 files of the contest snapshot are downloaded from (default: the contest template on GitHub)
+        DATASET_URL: ${DATASET_URL:-}
+        # the weather source the humidity service asks every hour (default: the service weather below; live Open-Meteo:
+        # WEATHER_URL=https://api.open-meteo.com/v1/forecast)
+        WEATHER_URL: ${WEATHER_URL:-http://weather:8080/v1/forecast}
+    hostname: sco
+    depends_on:
+      - weather
+    ports:
+      - "${SUPERSERVER_PORT:-1975}:1972"
+
+  # the weather source of the humidity feed, outside IRIS (tools/weather_server.py): answers the Open-Meteo forecast
+  # request with a saved Open-Meteo answer of data/weather/ moved to the days asked for; the Python of the SCO image,
+  # no other download; no port on the host
+  weather:
+    image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+    init: true
+    hostname: weather
+    entrypoint: ["python3", "-B", "/weather/tools/weather_server.py"]
+    healthcheck:
+      disable: true
+    volumes:
+      - type: bind
+        source: ./tools/weather_server.py
+        target: /weather/tools/weather_server.py
+        read_only: true
+      - type: bind
+        source: ./data/weather
+        target: /weather/data/weather
+        read_only: true
+
+  webgateway:
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    hostname: webgateway
+    depends_on:
+      - sco
+    ports:
+      - "${WEB_PORT:-52775}:80"
+    environment:
+      - ISC_DATA_DIRECTORY=/webgateway-shared/durable
+      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
+      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
+    volumes:
+      - type: bind
+        source: ./webgateway
+        target: /webgateway-shared

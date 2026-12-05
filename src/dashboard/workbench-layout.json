@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "tiles": [
+    { "id": "expiring", "kind": "chart", "title": "Expiring inventory, % by category", "layout": { "w": 1, "h": 1 }, "selection": { "source": "kpi", "kpi": "ExpiringInventoryShare", "expandDimension": "category" } },
+    { "id": "late", "kind": "chart", "title": "Late store orders by store", "layout": { "w": 1, "h": 1 }, "selection": { "source": "kpi", "kpi": "LateSalesOrders", "expandDimension": "store" } },
+    { "id": "revenue", "kind": "chart", "title": "Revenue by product", "layout": { "w": 1, "h": 1 }, "selection": { "source": "kpi", "kpi": "RevenueByProduct", "expandDimension": "product" } },
+    { "id": "ontime", "kind": "chart", "title": "Supplier on-time delivery, %", "layout": { "w": 2, "h": 1 }, "selection": { "source": "kpi", "kpi": "SupplierOnTimeDelivery", "expandDimension": "supplier" } },
+    { "id": "damp", "kind": "chart", "title": "Very damp hours ahead", "layout": { "w": 1, "h": 1 }, "selection": { "source": "kpi", "kpi": "WarehouseDampHours" } }
+  ]
+}
