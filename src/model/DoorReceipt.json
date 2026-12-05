@@ -1,0 +1,21 @@
+{
+  "objectName": "DoorReceipt",
+  "description": "One line of a supply shipment as the dock door received it, the lot it became in the product inventory with its number, zone and label date, or the line turned back by Sam's order",
+  "attributes": [
+    { "name": "supplyShipmentId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment" },
+    { "name": "supplyShipmentLineId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment line" },
+    { "name": "supplierId", "dataType": "String", "required": 1, "description": "uid of the SCO supplier of the shipment" },
+    { "name": "productId", "dataType": "String", "required": 1, "description": "Item of the line" },
+    { "name": "quantity", "dataType": "Numeric", "required": 1, "description": "Units of the line" },
+    { "name": "outcome", "dataType": "String", "required": 1, "description": "received (the line is a lot now), or turned back by Sam's order (no lot)" },
+    { "name": "lotNumber", "dataType": "String", "required": 0, "description": "Lot number the scanner read from the label" },
+    { "name": "inventoryId", "dataType": "String", "required": 0, "description": "uid of the SCO product inventory record (the lot) the line became, empty for a line turned back" },
+    { "name": "zone", "dataType": "String", "required": 0, "description": "Zone the lot was put in at arrival, dock (by the door), dry (the dry room) or main (the main floor)" },
+    { "name": "labelDate", "dataType": "DateTime", "required": 0, "description": "Expiration date on the label of the lot" },
+    { "name": "receivedAt", "dataType": "DateTime", "required": 1, "description": "When the truck arrived, warehouse time" },
+    { "name": "receivedBy", "dataType": "String", "required": 1, "description": "Who scanned the arrival" },
+    { "name": "daysPastWindow", "dataType": "Numeric", "required": 0, "description": "Days the truck came after the last day of its delivery window, 0 within it" },
+    { "name": "daysAfterPromise", "dataType": "Numeric", "required": 0, "description": "Days between the date the supplier promised and the arrival, below 0 when early" },
+    { "name": "leadTimeDays", "dataType": "Numeric", "required": 0, "description": "Days from the purchase order to the arrival of this truck" }
+  ]
+}

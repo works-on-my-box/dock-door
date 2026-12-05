@@ -28,6 +28,9 @@
 /// to that time; POST /day/start-over — the day from 09:00 again; POST /day/recorded — new recorded answers (a JSON
 /// array), then the day from 09:00 again; POST /day/process?silentMinutes=1[&amp;callFirstMinutes=120] — the settings
 /// of the supplier process in the production (for new questions; 1440 and 120 by default).
+/// POST /gate/arrival {"shipmentId"[, "at"][, "lines"]} and POST /gate/move {"lotNumber"[, "to"][, "at"]} — the scans of
+/// the dock door (DockDoor.Gate.Service, DockDoor.Gate.Receive): need the resource DockDoor_Gate (Sam, the scanner).
+/// The scanner (role DockDoorScanner) may post these two and nothing else: any other path answers him 403.
 Class DockDoor.Api.Rest Extends %CSP.REST
 {
 
@@ -53,6 +56,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/day/start-over" Method="POST" Call="DayStartOver"/>
 <Route Url="/day/recorded" Method="POST" Call="DayRecorded"/>
 <Route Url="/day/process" Method="POST" Call="DayProcess"/>
+<Route Url="/gate/arrival" Method="POST" Call="GateArrival"/>
+<Route Url="/gate/move" Method="POST" Call="GateMove"/>
 </Routes>
 }
 
@@ -436,6 +441,49 @@ ClassMethod DoorToday() As %Status
     }
     if err '= "" quit ..Reply(500, {"error": (err)})
     write json
+    quit $$$OK
+}
+
+/// POST /gate/arrival {"shipmentId"[, "at": "2026-12-11 09:40"][, "lines": [{"lineNumber", "lotNumber", "labelDate", "zone"}]]}
+/// — a truck at the dock door (DockDoor.Gate.Receive.Arrival): its arrival, lots and receipts in SCO, with what SCO
+/// answers before and after, the usable stock of its items against the lower threshold, the supplier's on-time count of
+/// task 1 before and after. The same arrival again changes nothing (changed false). 404 unknown truck, 409 delivered
+/// before the door's day.
+ClassMethod GateArrival() As %Status
+{
+    quit ..Gate("arrival")
+}
+
+/// POST /gate/move {"lotNumber"[, "to": "dock" | "dry" | "main"][, "at"]} — a lot the door received moved to another
+/// zone (DockDoor.Gate.Receive.Move): its location number in SCO, before and after. 404 a lot the door did not receive.
+ClassMethod GateMove() As %Status
+{
+    quit ..Gate("move")
+}
+
+ClassMethod Gate(kind As %String) As %Status [ Private ]
+{
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch {}
+    if '$isobject(body) || 'body.%IsA("%DynamicObject") quit ..Reply(400, {"reason": "badRequest", "error": "the body is a JSON object"})
+    set result = ##class(DockDoor.Gate.Service).Send(kind, body, $username)
+    quit ..Reply(result.code, result.body)
+}
+
+/// The scans of the door need the resource DockDoor_Gate; the scanner (role DockDoorScanner) gets 403 on every other
+/// path of the API.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    set gate = ($extract(pUrl, 1, 6) = "/gate/")
+    if gate && '$system.Security.Check("DockDoor_Gate", "USE") {
+        set pContinue = 0
+        quit ..Reply(403, {"error": "The scans of the door need the resource DockDoor_Gate"})
+    }
+    set roles = $listfromstring($roles)
+    if 'gate && $listfind(roles, "DockDoorScanner") && '$listfind(roles, "%All") {
+        set pContinue = 0
+        quit ..Reply(403, {"error": "The scanner may post arrivals and moves only: POST /gate/arrival, POST /gate/move"})
+    }
     quit $$$OK
 }
 

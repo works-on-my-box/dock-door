@@ -123,7 +123,15 @@ ClassMethod Outcome(uid As %String, due As %String = "") As %List
     quit:(id = "") $lb("reset")
     set status = "", ship = "", trigger = ""
     &sql(SELECT status, impactedObjectId, triggerObjectId INTO :status, :ship, :trigger FROM SC_Data.Issue WHERE ID = :id)
-    quit:($zconvert(status, "L") = "closed") $lb("closed")
+    if $zconvert(status, "L") = "closed" {
+        // the SCO KPI issue step closes the issue of a truck that arrived (no longer valid) when it reads the windows
+        // before the process does: the arrival closed it
+        set arrived = ""
+        if trigger '= ..#ORDERS {
+            &sql(SELECT %ODBCOUT(actualTimeOfArrival) INTO :arrived FROM SC_Data.SupplyShipment WHERE uid = :ship)
+        }
+        quit $select(arrived '= "": $lb("arrived", "", "Closed by arrival "_arrived), 1: $lb("closed"))
+    }
     set by = "", at = "", eta = "", was = "", source = "", reason = ""
     &sql(SELECT TOP 1 answeredBy, %ODBCOUT(answeredAt), %ODBCOUT(newEta), %ODBCOUT(previousEta), source, reason
          INTO :by, :at, :eta, :was, :source, :reason FROM SC_Data.SupplierAnswer WHERE issueId = :uid ORDER BY ID DESC)
