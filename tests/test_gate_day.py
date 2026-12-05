@@ -166,7 +166,8 @@ def recount(folder, day, answers, part1):
         under = [(now[l["item"]] / floor[l["item"]], l) for l in notice[i]
                  if l["item"] in floor and now[l["item"]] < floor[l["item"]] and ok(l)]
         share, l = min(under, key=lambda u: u[0]) if under else (None, None)
-        keyed.append(((share is None, share or 0, -status[i][1], i), i, l))
+        closes = l is not None and tonight(l["item"]) + Fraction(l["quantity"]) >= floor[l["item"]]
+        keyed.append(((share is None, share or 0, not closes, -status[i][1], i), i, l))
     call, back = [], {}
     for _, i, l in sorted(keyed):
         if l is None:
@@ -235,8 +236,9 @@ PATH = {
     "cocoaRidgeMissing": 6,
 }
 # by the rule of tests/gate_day.py (the design names only the first truck): the trucks that carry a part below
-# its floor, in the order to call them
-CALL_ORDER = ["d9882c88", "a9666c60", "c7ebaac4", "311be9a4", "7754ad7c"]
+# its floor, in the order to call them; on a tie of one part (Dark Chocolate Santas) the truck that brings it back
+# above the floor (7754ad7c, 830 of 620) goes before the one that is later (311be9a4, 490 of 620)
+CALL_ORDER = ["d9882c88", "a9666c60", "c7ebaac4", "7754ad7c", "311be9a4"]
 
 
 def check_path(t, p):

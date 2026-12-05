@@ -14,7 +14,8 @@ The rules (the numbers of tests/gate_numbers.py for asOf, the clock at dayStarts
   the units that join the stock that cannot be shipped (task 4) if the line is taken.
 - Whom to call first: the trucks that missed their window. First those that carry a part below its floor, the part
   furthest below its floor first (usable stock now as a share of the floor; of two such parts on one truck, the
-  lower share counts); on a tie, and among the others, the truck that is later first; then by shipment id.
+  lower share counts); on a tie, the truck that brings its part back above the floor first, then the truck that
+  is later; among the others, the truck that is later first; then by shipment id.
 - A truck brings its part back above the floor when usable stock after today's trucks plus the truck's usable
   units of the part reach the floor; "back above the floor on" the new date of its recorded answer.
 - The question about a truck that missed its window: asked at 17:00 of the last day of its window. At the clock it
@@ -117,8 +118,8 @@ def compute(folder, day, answers):
                 covers["name"], short_date(a["newDate"]), covers["withThisTruck"], covers["floor"])}
         missing.append({"shipmentId": t["shipmentId"], "supplierId": t["supplierId"], "supplier": t["supplier"],
                         "windowEnd": t["windowEnd"], "daysMissed": t["daysMissed"], "covers": covers})
-    missing.sort(key=lambda m: (m["covers"] is None, m["covers"]["share"] if m["covers"] else 0, -m["daysMissed"],
-                                m["shipmentId"]))
+    missing.sort(key=lambda m: (m["covers"] is None, m["covers"]["share"] if m["covers"] else 0,
+                                not (m["covers"] and m["covers"]["closesGap"]), -m["daysMissed"], m["shipmentId"]))
     for i, m in enumerate(missing):
         m["rank"] = i + 1
 
