@@ -1,21 +1,30 @@
-// The judge's path in a browser without a window, one problem from the data to the screen: Sam's first screen ->
-// "Call first" on the first truck to call -> the supplier's page of its question -> the supplier answers with a new
-// date -> Sam's first screen again. After each step it checks the lines of the page, at the end SCO itself (its REST
-// API): the new date of the supply shipment and the issue closed with the supplier's name. It prints the time of each
-// step and begins the recorded day again before and after (POST /api/dock-door/day/start-over, user superuser).
+// The judge's path in a browser without a window, the five steps of Sam's morning at the dock door: 1. Sam's first
+// screen at 09:00; 2. "Refuse at the door" on the short label (the line says so, the supplier owes a date); 3. "Call
+// first" on the first truck to call (asked again now, the answer due in two hours); 4. "scan arrival" of the truck
+// promised for 09:40, which plays the recorded day up to it first (the truck of 09:20 arrives, the line Sam turned
+// back stays on it), then the lots, their zones and the stock against the floor; 5. the supplier's page of the
+// question and his new date, then Sam's first screen again. After each step it checks the lines of the page, at the
+// end SCO itself (its REST API). It prints the time of each step (aim 5 s; past the stop of 15 s a failure) and starts
+// the morning over before and after as Sam's "Start over" does (POST /api/dock-door/demo/start-over).
 // Needs Node 18 or later and Playwright with its Chromium (npm install -g playwright && npx playwright install chromium):
 //   NODE_PATH=$(npm root -g) node tests/judge_path.js
-// APP_URL: the app (default http://localhost:52775); SHOTS: a folder for the last screen at 1366x900 and 390x844.
+// APP_URL: the app (default http://localhost:52775); SHOTS: a folder for the screen of each of the steps 2-5 at
+// 1366x900 and 390x844 (judge-<step>-<width>x<height>.png).
 "use strict";
 const { chromium } = require("playwright");
+const fs = require("fs");
 const path = require("path");
 
 const APP = process.env.APP_URL || "http://localhost:52775";
-const AUTH = "Basic " + Buffer.from("superuser:SYS").toString("base64");
+const SU = "Basic " + Buffer.from("superuser:SYS").toString("base64");
+const SAM = "Basic " + Buffer.from("sam:" + (process.env.SAM_PASSWORD || "dockdoor")).toString("base64");
 const DOT = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const dm = iso => { const d = new Date(iso + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; };
+const dm = iso => { const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; };
 const part = name => String(name).replace(/\s*\([^)]*\)\s*$/, "");
+const AIM = 5, STOP = 15;
+const day = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "gate", "day.json"), "ascii"));
+const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "gate", "recorded-answers.json"), "ascii")).answers;
 let ok = 0, failed = 0;
 
 function check(name, expected, got) {
@@ -23,116 +32,149 @@ function check(name, expected, got) {
   else { failed++; console.log("FAIL: " + name + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(got)); }
 }
 
-async function api(p, method) {
-  const r = await fetch(APP + p, {method: method || "GET", headers: {Authorization: AUTH}});
+async function api(p, method, auth) {
+  const r = await fetch(APP + p, {method: method || "GET", headers: {Authorization: auth || SU}});
   return {status: r.status, body: await r.json().catch(() => null)};
 }
 
-// the door once the supplier processes have caught up with the clock: every question asked, none silent and not yet
-// handed to Sam, every answered one closed
-async function settled(timeout) {
-  const end = Date.now() + (timeout || 30000);
-  for (;;) {
-    const {status, body} = await api("/api/dock-door/door/today");
-    if (status === 200 && body.missing.every(m => m.issueId && !["opened", "silent"].includes(m.process.state)
-      && (!m.answer || m.process.state === "answered"))) return body;
-    if (Date.now() > end) throw new Error("the questions of the door were not all asked in " + (timeout || 30000) / 1000 + " s");
-    await new Promise(r => setTimeout(r, 300));
-  }
-}
-
-// one step of the path: its time in seconds
+// one step of the path: its time against the aim, a failure only past the stop
 async function step(name, fn) {
   const start = Date.now();
   await fn();
-  console.log("time: " + name + ": " + ((Date.now() - start) / 1000).toFixed(2) + " s");
+  const s = (Date.now() - start) / 1000;
+  console.log((s <= AIM ? "time: " : "slow: ") + name + ": " + s.toFixed(2) + " s (aim " + AIM + " s)");
+  check(name + ": within the stop of " + STOP + " s", true, s <= STOP);
 }
 
 async function main() {
-  check("start over: the day from 09:00", 200, (await api("/api/dock-door/day/start-over", "POST")).status);
-  const d = await settled();
+  const start = await api("/api/dock-door/demo/start-over", "POST", SAM);
+  check("Start over (Sam): 200, the morning settled", [200, true], [start.status, start.body && start.body.settled]);
+  console.log("time: Start over: " + (start.body && start.body.seconds) + " s");
+  const d = (await api("/api/dock-door/door/today")).body;
+  const notice = d.needsSam.find(x => x.kind === "short_life_notice");
   const call = d.needsSam.find(x => x.kind === "call_first");
-  const sid = call.shipmentId, short = sid.slice(0, 8), c = call.covers;
-  const newDate = new Date(Date.parse(d.asOf + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+  const scan = day.arrivals.find(a => a.shipmentId.startsWith("cbe56f78"));
+  const before = day.arrivals.filter(a => a.at < scan.at);
+  const answer = recorded.find(a => a.shipmentId === call.shipmentId);
+  const nt = notice.shipmentId.slice(0, 8), ct = call.shipmentId.slice(0, 8), st = scan.shipmentId.slice(0, 8);
   const due = String(Number(d.clock.slice(0, 2)) + 2).padStart(2, "0") + d.clock.slice(2);
-  console.log("path: " + call.supplier + ", truck " + short + ", " + part(c.part) + " " + c.stock + " of " + c.floor + "; new date " + newDate);
+  console.log("path: refuse " + notice.qty + " " + part(notice.part) + " on " + nt + "; call first " + ct + " (" + call.supplier
+    + "); scan " + st + " at " + scan.at.slice(11, 16) + "; the supplier answers " + answer.newDate);
 
   const browser = await chromium.launch({headless: true});
   const page = await browser.newPage({viewport: {width: 1366, height: 900}});
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  const missingRow = () => page.locator("#missing .row").filter({hasText: "truck " + short});
+  const row = (block, short) => page.locator("#" + block + " .row").filter({hasText: "truck " + short});
+  // the screen of a step at both sizes: the part of the page it changed in view
+  async function shot(n, locator) {
+    if (!process.env.SHOTS) return;
+    for (const [w, h] of [[1366, 900], [390, 844]]) {
+      await page.setViewportSize({width: w, height: h});
+      await locator.scrollIntoViewIfNeeded();
+      await page.screenshot({path: path.join(process.env.SHOTS, "judge-" + n + "-" + w + "x" + h + ".png")});
+    }
+    await page.setViewportSize({width: 1366, height: 900});
+  }
   try {
     await step("1. Sam's first screen", async () => {
       await page.goto(APP + "/dock-door/");
       await page.locator("#today").waitFor({state: "visible"});
     });
-    check("1. the first screen: the title, the first truck to call in Needs Sam",
-      [d.title, true], [await page.locator("#title").textContent(),
-        await page.locator("#needs .need.call").first().textContent().then(t => t.includes("truck " + short))]);
+    const card = page.locator("#needs .need.notice").filter({hasText: "truck " + nt});
+    check("1. the first screen: " + d.title + "; the short label of " + nt + " (on paper " + notice.cost.paper + " of " + notice.cost.floor
+      + ", usable " + notice.cost.usable + "); the first truck to call " + ct,
+      [d.title, true, true, true], [await page.locator("#title").textContent(),
+        await card.textContent().then(t => t.includes(notice.cost.paper + " of " + notice.cost.floor)),
+        await card.textContent().then(t => t.includes(notice.cost.usable + " of " + notice.cost.floor)),
+        await page.locator("#needs .need.call").first().textContent().then(t => t.includes("truck " + ct))]);
+
+    const ordered = part(notice.part) + ": refuse at the door" + DASH + "Sam, " + d.clock;
+    await step("2. Refuse at the door", async () => {
+      await card.getByRole("button", {name: "Refuse at the door"}).click();
+      await row("due", nt).getByText(ordered).waitFor();
+    });
+    check("2. the line of " + nt + " says \"" + ordered + "\", " + notice.supplier + " owes a date; the card is gone from Needs Sam",
+      [true, true, 0], [await row("due", nt).textContent().then(t => t.includes(ordered)),
+        await row("due", nt).textContent().then(t => t.includes("Supplier owes a date: " + notice.supplier)),
+        await page.locator("#needs .need.notice").filter({hasText: "truck " + nt}).count()]);
+    await shot(2, row("due", nt));
 
     const called = "called first by Sam " + d.clock + DOT + "answer due by " + due + DOT + "then yours";
-    await step("2. Call first", async () => {
-      await page.locator("#needs .need.call").filter({hasText: "truck " + short}).getByRole("button", {name: "Call first"}).click();
-      await missingRow().getByText(called).waitFor();
+    await step("3. Call first", async () => {
+      await page.locator("#needs .need.call").filter({hasText: "truck " + ct}).getByRole("button", {name: "Call first"}).click();
+      await row("missing", ct).getByText(called).waitFor();
     });
-    check("2. Call first: the line of the truck says \"" + called + "\"; Needs Sam has no Call first for it any more",
-      [true, 0], [await missingRow().textContent().then(t => t.includes(called)),
-        await page.locator("#needs .need.call").filter({hasText: "truck " + short}).count()]);
+    check("3. the line of " + ct + " says \"" + called + "\"; Needs Sam has no Call first for it any more",
+      [true, 0], [await row("missing", ct).textContent().then(t => t.includes(called)),
+        await page.locator("#needs .need.call").filter({hasText: "truck " + ct}).count()]);
+    await shot(3, row("missing", ct));
 
-    await step("3. the supplier's page of the question", async () => {
-      await missingRow().getByRole("link", {name: "supplier's page"}).click();
-      await page.locator("#page").waitFor({state: "visible"});
+    const arrived = "truck " + st + " in at " + scan.at.slice(11, 16);
+    await step("4. scan arrival " + st + " (the recorded day played up to " + scan.at.slice(11, 16) + " first)", async () => {
+      await page.locator("#scanner .scan").filter({hasText: "truck " + st}).getByRole("button", {name: "scan arrival"}).click();
+      await page.locator("#scanner .arrived").getByText(arrived).waitFor();
     });
-    check("3. the supplier's page: " + call.supplier + ", truck " + short + ", Sam's call on it",
-      [call.supplier, true, true], [await page.locator("#who").textContent(),
-        await page.locator("#trucks").textContent().then(t => t.includes("Truck " + short)),
-        await page.locator("#question").textContent().then(t => t.includes("called you first at " + d.clock))]);
+    const panel = await page.locator("#scanner .arrived").textContent();
+    const floors = await page.locator("#under .floor").allTextContents();
+    const scanned = await page.locator("#scanner .scan").allTextContents();
+    check("4. the clock at " + scan.at.slice(11, 16) + "; the panel of " + st + ": each line a lot in its zone; Candy Canes 280 of 700 under the floor;"
+      + " the trucks before it (" + before.map(a => a.shipmentId.slice(0, 8) + " " + a.at.slice(11, 16)).join(", ") + ") and it gone from the scanner",
+      [true, true, true, []],
+      [await page.locator("#title").textContent().then(t => t.endsWith(scan.at.slice(11, 16))),
+        scan.lines.every(l => panel.includes(part(l.name) + " " + l.quantity + ": lot " + l.lotNumber)),
+        floors.some(t => t.startsWith("Candy Canes") && t.includes("280 of 700")),
+        scanned.filter(t => [scan].concat(before).some(a => t.includes("truck " + a.shipmentId.slice(0, 8))))]);
+    await shot(4, page.locator("#scanner .arrived"));
 
-    await step("4. the supplier answers " + newDate, async () => {
-      await page.locator("form.answer input[type=date]").first().fill(newDate);
-      await page.getByRole("button", {name: "Send new date"}).click();
-      await page.getByText("Thank you. The warehouse now expects truck " + short).waitFor();
-    });
-
-    const dueLine = "Due " + dm(newDate) + DASH + "new date from " + call.supplier;
+    const dueLine = "Due " + dm(answer.newDate) + DASH + "new date from " + call.supplier;
     const closed = "issue closed by " + call.supplier;
-    const above = part(c.part) + " back above the floor on " + dm(newDate) + ": " + c.after + " of " + c.floor;
-    await step("5. Sam's first screen again, the issue closed", async () => {
-      const end = Date.now() + 15000;
+    const above = part(call.covers.part) + " back above the floor on " + dm(answer.newDate) + ": " + call.covers.after + " of " + call.covers.floor;
+    await step("5. the supplier answers " + answer.newDate + " on his page; Sam's first screen again", async () => {
+      await row("missing", ct).getByRole("link", {name: "supplier's page"}).click();
+      await page.locator("#page").waitFor({state: "visible"});
+      await page.locator("form.answer input[type=date]").first().fill(answer.newDate);
+      await page.getByRole("button", {name: "Send new date"}).click();
+      await page.getByText("Thank you. The warehouse now expects truck " + ct).waitFor();
+      const end = Date.now() + STOP * 1000;
       for (;;) {
         await page.goto(APP + "/dock-door/");
         await page.locator("#today").waitFor({state: "visible"});
-        if ((await missingRow().textContent()).includes(closed) || Date.now() > end) break;
+        if ((await row("missing", ct).textContent()).includes(closed) || Date.now() > end) break;
         await page.waitForTimeout(300);
       }
     });
-    const text = await missingRow().textContent();
-    check("5. the line of the truck: \"" + dueLine + "\", \"" + closed + "\", \"" + above + "\"",
+    const text = await row("missing", ct).textContent();
+    check("5. the line of " + ct + ": \"" + dueLine + "\", \"" + closed + "\", \"" + above + "\"",
       [true, true, true], [text.includes(dueLine), text.includes(closed), text.includes(above)]);
+    await shot(5, row("missing", ct));
 
-    const after = await api("/api/dock-door/door/today");
-    const m = after.body.missing.find(x => x.shipmentId === sid);
-    const ship = await api("/api/SC/scdata/v1/supplyshipments/" + sid);
+    const m = (await api("/api/dock-door/door/today")).body.missing.find(x => x.shipmentId === call.shipmentId);
+    const ship = await api("/api/SC/scdata/v1/supplyshipments/" + call.shipmentId);
     const issue = await api("/api/SC/scdata/v1/issues/" + m.issueId);
-    check("6. SCO itself: the supply shipment expected on " + newDate + ", its issue closed with the supplier's name",
-      [newDate, "closed", call.supplier],
-      [String(ship.body.estimatedTimeOfArrival).slice(0, 10), issue.body.status, issue.body.resolutionUser]);
-    check("no error in the pages", [], errors);
-
-    if (process.env.SHOTS) {
-      await page.screenshot({path: path.join(process.env.SHOTS, "p1-1366x900.png"), fullPage: true});
-      await page.setViewportSize({width: 390, height: 844});
-      await page.reload();
-      await page.locator("#today").waitFor({state: "visible"});
-      await page.screenshot({path: path.join(process.env.SHOTS, "p1-390x844.png"), fullPage: true});
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-      check("the last screen at 390 px: no horizontal scroll", false, wide);
+    const trucks = [];
+    for (const a of before.concat([scan])) {
+      const s = (await api("/api/SC/scdata/v1/supplyshipments/" + a.shipmentId)).body;
+      trucks.push([s.status, s.actualTimeOfArrival]);
     }
+    const receipts = (await api("/api/SC/scdata/v1/doorreceipts?supplyShipmentId=" + notice.shipmentId)).body;
+    const back = receipts.find(r => part(notice.part) === part((day.notices.find(n => n.shipmentId === notice.shipmentId).lines
+      .find(l => l.lineNumber === Number(String(r.supplyShipmentLineId).split("-").pop())) || {}).name || ""));
+    check("SCO itself: " + ct + " expected on " + answer.newDate + ", its issue closed with the supplier's name; the trucks arrived at their times;"
+      + " the line Sam turned back no lot",
+      [answer.newDate, "closed", call.supplier, before.concat([scan]).map(a => ["Delivered", a.at.replace(" ", "T") + "Z"]), "turned back by Sam's order"],
+      [String(ship.body.estimatedTimeOfArrival).slice(0, 10), issue.body.status, issue.body.resolutionUser, trucks, back && back.outcome]);
+    check("no error in the pages", [], errors);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.reload();
+    await page.locator("#today").waitFor({state: "visible"});
+    check("the last screen at 390 px: no horizontal scroll", false,
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth));
   } finally {
     await browser.close();
-    check("start over: the day from 09:00 again", 200, (await api("/api/dock-door/day/start-over", "POST")).status);
+    const again = await api("/api/dock-door/demo/start-over", "POST", SAM);
+    check("Start over (Sam) again: 200, the morning settled", [200, true], [again.status, again.body && again.body.settled]);
   }
   console.log(ok + " ok, " + failed + " failed");
   process.exit(failed ? 1 : 0);

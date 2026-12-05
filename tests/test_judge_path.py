@@ -54,6 +54,11 @@ def short(text):
     return str(text).split(" (")[0]
 
 
+def minute(ts):
+    """'2026-12-11 09:00:00' or '2026-12-11T09:00' as '2026-12-11T09:00' (None stays None)."""
+    return None if ts is None else str(ts).replace(" ", "T")[:16]
+
+
 def run(t):
     with open(os.path.join(ROOT, "data", "gate", "day.json")) as f:
         day = json.load(f)
@@ -147,6 +152,12 @@ def run(t):
     t.check("judge path: 2. the line carries Sam's order and its time; its price stays: on paper {}, usable {} of {}".format(refusal["paper"], refusal["usable"], refusal["floor"]),
             (200, "refuse_at_door", morning.replace(" ", "T")[:16], refusal["paper"], refusal["usable"]),
             (status, c.get("samOrder"), c.get("samOrderAt"), (c.get("cost") or {}).get("paper"), (c.get("cost") or {}).get("usable")) if isinstance(c, dict) else status)
+    d = today()
+    line = next((l for x in d.get("dueToday", []) if x["shipmentId"] == refusal["shipmentId"] for l in x.get("lines", []) if short(l["part"]) == short(refusal["name"])), {})
+    t.check("judge path: 2. Sam's page: the short label no longer waits for him; the line says refuse at the door, the supplier asked about the replacement",
+            (False, "refuse_at_door", "asked"),
+            (any(n.get("kind") == "short_life_notice" and n.get("shipmentId") == refusal["shipmentId"] for n in d.get("needsSam", [])), line.get("samOrder"),
+             ((line.get("replacement") or {}).get("process") or {}).get("state")))
 
     # 3. Sam calls the supplier of the first missing truck first: asked again now, the answer due in two hours
     start = time.time()
@@ -157,6 +168,12 @@ def run(t):
     t.check("judge path: 3. Call first {}: 200; called first at 09:00, the answer due by 11:00, still asked".format(first["shipmentId"][:8]),
             (200, "asked", morning, due), (status, ((marked or {}).get("process") or {}).get("state"),
                                            ((marked or {}).get("process") or {}).get("calledFirstAt"), ((marked or {}).get("process") or {}).get("answerDueBy")))
+    d = today()
+    row = next((x for x in d.get("missing", []) if x["shipmentId"] == first["shipmentId"]), {})
+    t.check("judge path: 3. Sam's page: {} called first at 09:00, the answer due by 11:00; no Call first for it in Needs Sam".format(first["shipmentId"][:8]),
+            (minute(morning), minute(due), False),
+            (minute((row.get("process") or {}).get("calledFirstAt")), minute((row.get("process") or {}).get("answerDueBy")),
+             any(n.get("kind") == "call_first" and n.get("shipmentId") == first["shipmentId"] for n in d.get("needsSam", []))))
 
     # 4. The door: the scan of cbe56f78 plays the recorded day up to its hour first
     start = time.time()
@@ -185,6 +202,14 @@ def run(t):
             ((after.get("supplyShipment") or {}).get("status"), (after.get("supplyShipment") or {}).get("actualTimeOfArrival"),
              sum(1 for x in after.get("lots", []) if x.get("uid")), stock,
              ["{} of {}".format(x["onTime"], x["delivered"]) for x in ((a.get("onTime") or {}).get("before") or {}, (a.get("onTime") or {}).get("after") or {})]))
+    d = today()
+    under = {short(u["part"]): (u["stock"], u["floor"]) for u in d.get("underFloor", [])}
+    lane = [s.get("shipmentId") for s in d.get("scanner", []) if s.get("action") == "scan_arrival"]
+    candy = next(x for x in want["parts"] if short(x["name"]) == short(refusal["name"]))
+    t.check("judge path: 4. Sam's page: the clock at {}; {} {} of {} under the floor; {} and the trucks before it out of the scanner lane".format(
+            scan["at"][11:16], short(refusal["name"]), candy["after"], candy["floor"], scan["shipmentId"][:8]),
+            (scan["at"][11:16], (candy["after"], candy["floor"]), []),
+            (d.get("clock"), under.get(short(refusal["name"])), [s for s in lane if s in [x["shipmentId"] for x in before_scan + [scan]]]))
 
     # 5. The supplier answers on the link of his question: one date
     page = (missing(first["shipmentId"]).get("supplierPage") or "")
@@ -195,7 +220,11 @@ def run(t):
     closed, took = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(sco("issues/" + str(issue_uid))))
     step("5 the supplier's answer -> the issue closed with his name", time.time() - start if closed else None)
     x = missing(first["shipmentId"])
-    covers = next((m.get("covers") or {} for m in today().get("missing", []) if m["shipmentId"] == first["shipmentId"]), {})
+    row = next((m for m in today().get("missing", []) if m["shipmentId"] == first["shipmentId"]), {})
+    covers = row.get("covers") or {}
+    t.check("judge path: 5. Sam's page: {} answered, due {} by {}".format(first["shipmentId"][:8], answer["newDate"], first["supplier"]),
+            ("answered", answer["newDate"], first["supplier"]),
+            ((row.get("process") or {}).get("state"), (row.get("answer") or {}).get("newDate"), (row.get("answer") or {}).get("by")))
     t.check("judge path: 5. {} answers {} on his page: 200; the issue closed with his name; the new date in SCO; {}".format(
             first["supplier"], answer["newDate"], first["covers"]["backAboveFloor"]["text"]),
             (200, "closed", first["supplier"], answer["newDate"] + "T09:00:00Z", "answered", answer["newDate"], first["covers"]["withThisTruck"]),
