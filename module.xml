@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="dock-door.ZPM">
+    <Module>
+      <Name>dock-door</Name>
+      <Version>1.0.0</Version>
+      <Description>Dock Door: the dock door of a warehouse on InterSystems Supply Chain Orchestrator (SCO) on the day of the contest snapshot - the trucks of the day, the supplier's answer to a missed window and the receiving at the door as SCO records and issues, Business KPIs on SCO cubes, a REST API, an IRIS BI dashboard and a humidity feed in the SCO production, with the CrunchCo data. Install into the SC namespace of SCO 2026.1.</Description>
+      <Keywords>supply chain,SCO,IRIS BI,KPI,REST,dashboard,receiving</Keywords>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <!-- the setup adds hosts to the running SCO production, which commits any open transaction: the package is
+           installed without one, as the Docker image is built -->
+      <Defaults>
+        <Parameter Name="NoTransaction">1</Parameter>
+      </Defaults>
+
+      <!-- the app classes, compiled into the namespace the package is installed in (SC) -->
+      <Resource Name="DockDoor.PKG"/>
+
+      <!-- the files the app reads after setup (the pages, the Python of the door page, the saved forecasts, the records
+           of the door) and during it (the KPIs, the fetch of the data): the same folder as /opt/dock-door in the Docker
+           image, here in the manager directory; the package carries no data, the setup fetches it there
+           (tools/fetch_dataset.py) -->
+      <FileCopy Name="src/" Target="${mgrdir}dock-door/src/"/>
+      <FileCopy Name="tools/" Target="${mgrdir}dock-door/tools/"/>
+      <FileCopy Name="data/" Target="${mgrdir}dock-door/data/"/>
+
+      <!-- before the app classes compile: the custom objects of the SCO data model (the app's cubes and classes use them) -->
+      <Invoke Class="%SYSTEM.OBJ" Method="Compile" Phase="Compile" When="Before"><Arg>DockDoor.Setup</Arg><Arg>ck</Arg></Invoke>
+      <Invoke Class="DockDoor.Setup" Method="CreateModel" Phase="Compile" When="Before"><Arg>${root}src/model</Arg></Invoke>
+
+      <!-- after them: the IRIS BI dashboard and its pivot tables -->
+      <Invoke Class="%SYSTEM.OBJ" Method="Load" Phase="Compile" When="After"><Arg>${root}src/bi/DockDoorWarehouse.xml</Arg><Arg>ck</Arg></Invoke>
+
+      <!-- then the setup of the Docker image: the data of the contest snapshot (fetched and checked first; a file of
+           dataset/ of the folder loaded from with the right SHA-256 is used as it is), the cubes, the KPIs, Sam's and
+           the scanner's users, the web applications, the humidity feed, the supplier process and the scans of the door
+           in the SCO production; the recorded day of the door begins when the production's timer first runs -->
+      <Invoke Class="DockDoor.Setup" Method="Run" Phase="Configure" When="After" CheckStatus="true"><Arg>${mgrdir}dock-door</Arg><Arg>${root}dataset</Arg></Invoke>
+    </Module>
+  </Document>
+</Export>

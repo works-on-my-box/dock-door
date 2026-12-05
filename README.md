@@ -23,6 +23,39 @@ The data is not in this repository: the build downloads the 17 CSV files of the 
 
 Stop: `docker compose stop -t 60` (data kept). Remove: `docker compose down`.
 
+### Or with IPM, into a fresh SCO container
+
+`module.xml` is the IPM package `dock-door`. It installs the same app into the `SC` namespace of a running SCO Community Edition container (`supplychainorchestrator-community:2026.1-1.7.3`). **Install it into a fresh SCO container, with no other app in `SC`**: the setup replaces the rows of the 17 CrunchCo tables of SCO with the contest snapshot, and its cubes, KPIs and the user `sam` have names another app may also use. If the package `sams-morning` (Sam's Morning) is installed in that SCO, IPM stops at once with `Resource 'src/' is already defined as part of module 'sams-morning'` and changes nothing; run each app in its own container instead.
+
+The SCO image has no IPM client, and in this image the IPM client installs from `%SYS` only (from `SC` its installer stops with `ERROR #5770`). Copy the clone into the SCO container and open a terminal in `%SYS`:
+
+```bash
+docker cp dock-door <sco container>:/home/irisowner/dock-door
+docker exec -it <sco container> iris session IRIS -U %SYS
+```
+
+Then paste one line. It installs the IPM client (the command from the IPM README), makes it available in `SC` and loads the package there:
+
+```
+s version="latest" s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" d r.Get("/packages/zpm/"_version_"/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c") zpm "enable -map -globally" zn "SC" zpm "load /home/irisowner/dock-door"
+```
+
+It takes about 2 minutes. The package adds the custom objects of `src/model/` to the SCO data model, compiles the app classes, loads the IRIS BI dashboard, copies the pages, the saved forecasts, the records of the door and `tools/` to `dock-door/` in the IRIS manager directory (`/usr/irissys/mgr/dock-door/`), fetches and checks the data there as the Docker build does (the package carries no data: the SCO container downloads the 17 files from GitHub, unless `dataset/` of the clone has them) and runs the same setup as the Docker build on that copy (`DockDoor.Setup`); the recorded day of the door begins within a minute, when the timer of the supplier process first runs. There is no container `weather` here, so the humidity service reads the saved forecast from those files; to make it ask a weather source over HTTP, set `WeatherUrl` of `DockDoor.Humidity.Service` in the SCO production (Interoperability > Configure > Production, the service, Basic Settings), for example `https://api.open-meteo.com/v1/forecast`.
+
+**Check it.** Every phase of `dock-door` ends with `SUCCESS`, and `zpm "list"` shows `dock-door 1.0.0`. Sam's page and the API answer through the web server of that instance, for example http://localhost:52773/dock-door/ behind the InterSystems Web Gateway, as in `docker-compose.yml`:
+
+```bash
+curl -s -u sam:dockdoor "http://localhost:52773/api/dock-door/dashboard"
+```
+
+answers with `"dataset":"snapshot"` and `"asOf":"2026-12-11"`. The checks of `./test.sh` run against this instance too, with the Python of the SCO container. They sign in as `superuser` with password `SYS`, as in the Docker install; in a fresh SCO container that password must be changed at the first login and the checks would get `401`, so first keep it in the `%SYS` terminal, as the Docker build does (`iris.script`): `write ##class(Security.Users).UnExpireUserPasswords("*")`. Then (`APP_URL` is the address of the web server as seen from the SCO container):
+
+```bash
+docker exec -e APP_URL=http://<web server> -e DATA_DIR=/usr/irissys/mgr/dock-door <sco container> python3 /home/irisowner/dock-door/tests/run.py
+```
+
+Its last line says `0 failed`; the checks of the container `weather` are left out, there is none here.
+
 ## The four tasks
 
 All numbers are for today = `asOf`, the date of the contest snapshot, Friday 2026-12-11 (not the day the cubes were built; another day: `do ##class(DockDoor.AsOf).Set("2026-12-14")` in the `SC` namespace).
@@ -89,6 +122,7 @@ The order of the steps matters: Sam's order on a truck comes before the scan of 
 ## Code
 
 - `Dockerfile`, `iris.script`, `docker-compose.yml`, `setup.sh` — the build and the one-step install; `webgateway/` — the web gateway configuration.
+- `module.xml` — the IPM package `dock-door`: the same install into a fresh SCO container with IPM, see [Or with IPM, into a fresh SCO container](#or-with-ipm-into-a-fresh-sco-container).
 - `src/DockDoor/Setup.cls` — the install steps inside SCO: data, cubes, KPIs, Sam's user and roles, web applications, the humidity service in the production; the data model objects first.
 - `src/DockDoor/Data/Loader.cls` — loads the CSV files into the SCO data model (`SC_Data`) with an explicit column map: the CSV headers differ from the SCO column names (`LocationId` → `siteLocationId`, `DeliveryDate` → `actualTimeOfArrival`, …).
 - `src/model/*.json` — the custom objects `HumidityReading`, `HumidityDay`, `SupplierAnswer`, `LineNotice`, `DoorOrder`, `DoorReceipt` and `DoorMove` of the SCO data model, added through the SCO data model API.
