@@ -9,6 +9,7 @@
 /// are skipped and counted; of the rest the earliest expiration wins, equal ones by the smaller lot id.
 /// <var>asOf</var> defaults to the app's asOf (DockDoor.AsOf: Friday 2026-12-11, the contest snapshot). Errors: 400 bad
 /// or missing parameter, 404 with reason unknownItem or noLotToShip, 401 without a login.
+/// GET /door/today[?asOf=2026-12-11][&amp;at=09:00] — Sam's orders for today at the dock door (DockDoor.Door.Today).
 /// GET /door/missing — the trucks that missed their delivery window and have not come: first those still missed on the
 /// warehouse clock, then those whose supplier has answered (with the new date), each with its SCO issue, the state of
 /// its process (asked when, answer due by when, handed to Sam when, called first when), the answer and the link of its
@@ -42,6 +43,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lots/next" Method="GET" Call="NextLot"/>
 <Route Url="/humidity/run" Method="POST" Call="RunHumidity"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
+<Route Url="/door/today" Method="GET" Call="DoorToday"/>
 <Route Url="/door/missing" Method="GET" Call="Missing"/>
 <Route Url="/door/missing/:shipmentId/call-first" Method="POST" Call="CallFirst"/>
 <Route Url="/door/missing/:shipmentId/ask-again" Method="POST" Call="AskAgain"/>
@@ -414,6 +416,27 @@ ClassMethod DayRecorded() As %Status
     set out = ##class(DockDoor.Day).Start()
     set out.recorded = n
     quit ..Reply($select(out.error '= "": 400, 1: 200), out)
+}
+
+/// GET /door/today[?asOf=2026-12-11][&amp;at=09:00] — Sam's orders for today at the dock door, the answer of the page
+/// /dock-door/ (DockDoor.Door.Today): under the floor, what needs Sam, overnight, due today, missing in the order to
+/// call them, the air, the scanner lane. asOf defaults to the app's asOf, at to the start of the recorded day.
+ClassMethod DoorToday() As %Status
+{
+    set asOf = $get(%request.Data("asOf", 1), ##class(DockDoor.AsOf).Date())
+    set asOfH = $select(asOf ? 4N1"-"2N1"-"2N: $zdateh(asOf, 3, , , , , , , -1), 1: -1)
+    if asOfH = -1 quit ..Reply(400, {"reason": "badRequest", "error": "asOf must be a date like 2026-12-11"})
+    set at = $get(%request.Data("at", 1))
+    if (at '= "") && ((at '? 2N1":"2N) || (+$piece(at, ":") > 23) || (+$piece(at, ":", 2) > 59)) quit ..Reply(400, {"reason": "badRequest", "error": "at must be a time like 09:00"})
+    set json = "", err = ""
+    try {
+        set json = ##class(DockDoor.Door.Today).Json($zdate(asOfH, 3), at)
+    } catch ex {
+        set err = ex.DisplayString()
+    }
+    if err '= "" quit ..Reply(500, {"error": (err)})
+    write json
+    quit $$$OK
 }
 
 /// Exact percentage of a percentage KPI value (SCO rounds its "value" up): 100 * rawValue / baseValue.

@@ -1,0 +1,329 @@
+// Dock Door: Sam's page (index.html). It reads one answer of the API with Sam's login - GET /door/today - and builds
+// the blocks in the order of the answer: Under the floor, Needs Sam, Overnight, Due today, Missing, Air, the scanner
+// lane, the links. Every value goes into the page as text (textContent, new elements). Sam has no input field here:
+// his orders are buttons, the door's events come from the scanner lane. A button sends its call and shows a status
+// line while SCO works; then the page reads /door/today again.
+"use strict";
+(function () {
+  const cfg = window.DOCKDOOR || {};
+  const API = "/api/dock-door";
+  let auth = null;
+  try { auth = sessionStorage.getItem("dockdoor.auth"); } catch (e) { /* no storage: sign in again */ }
+  if (!auth && cfg.demoLogin) auth = "Basic " + btoa(cfg.demoLogin.user + ":" + cfg.demoLogin.password);
+  // the API to read (another address only for looking at the page without IRIS)
+  const TODAY = cfg.todayUrl || API + "/door/today" + location.search;
+
+  const $ = id => document.getElementById(id);
+  function el(tag, cls, ...kids) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    for (const k of kids.flat(Infinity)) {
+      if (k === null || k === undefined || k === false) continue;
+      e.append(k instanceof Node ? k : String(k));
+    }
+    return e;
+  }
+
+  // ---- formatting
+  const num = x => typeof x === "number" ? x.toLocaleString("en-US") : "-";
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dm = iso => { const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; };
+  // a part as Sam says it: without the pack size of the product master ("Candy Canes (12 ct)" -> "Candy Canes")
+  const part = name => String(name || "").replace(/\s*\([^)]*\)\s*$/, "");
+  const truck = id => String(id || "").slice(0, 8);
+  const plural = (n, one, many) => num(n) + " " + (n === 1 ? one : many);
+  let today = null;
+  // a time of the door: "17:00" on the day of the page, "10 Dec 17:00" on another day
+  const when = iso => !iso ? "-" : (String(iso).slice(0, 10) === today.asOf ? "" : dm(iso) + " ") + String(iso).slice(11, 16);
+  const tag = (text, cls, title) => { const t = el("span", "tag" + (cls ? " " + cls : ""), text); if (title) t.title = title; return t; };
+  const taskTag = n => tag("task " + n, "task", "Contest task " + n + " where it works");
+
+  // ---- the API
+  function call(path, method, body) {
+    const headers = auth ? {Authorization: auth} : {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(path, {method: method || "GET", headers, credentials: "same-origin", body: body === undefined ? undefined : JSON.stringify(body)})
+      .then(r => r.text().then(text => {
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+        if (r.status === 401) { const e = new Error("sign in"); e.login = true; throw e; }
+        if (!r.ok) {
+          const e = new Error((json && (json.error || json.reason)) || (path + " answered " + r.status));
+          e.status = r.status;
+          e.missing = r.status === 404 && json === null;  // no such route: the endpoint is not built yet
+          throw e;
+        }
+        return json;
+      }));
+  }
+
+  function status(text, warn) {
+    const s = $("status");
+    s.textContent = text || "";
+    s.className = "status" + (warn ? " warn" : "") + (text ? " on" : "");
+  }
+
+  function showLogin(message) {
+    $("today").hidden = true;
+    $("login").hidden = false;
+    $("loginError").textContent = message || "";
+  }
+
+  $("login").addEventListener("submit", e => {
+    e.preventDefault();
+    auth = "Basic " + btoa($("user").value + ":" + $("password").value);
+    try { sessionStorage.setItem("dockdoor.auth", auth); } catch (err) { /* no storage */ }
+    load();
+  });
+
+  function load() {
+    if (!today) status("Asking SCO for the door...");
+    return call(TODAY)
+      .then(d => { render(d); status(""); })
+      .catch(e => {
+        status("");
+        if (e.login) {
+          try { sessionStorage.removeItem("dockdoor.auth"); } catch (err) { /* no storage */ }
+          showLogin(auth ? "Wrong user name or password." : "");
+        } else {
+          $("error").textContent = "Could not read the door: " + e.message;
+          $("error").hidden = false;
+        }
+      });
+  }
+
+  // ---- the actions: each one call of the API; the status line says what SCO is doing until it answers
+  const ACTIONS = {
+    // line A, D4: Sam's order on a line of a notice
+    refuse_at_door: (x) => ["POST", API + "/door/line/" + encodeURIComponent(x.shipmentId) + "/order", {part: x.part, order: "refuse_at_door"}, "SCO is recording Sam's order..."],
+    take: (x) => ["POST", API + "/door/line/" + encodeURIComponent(x.shipmentId) + "/order", {part: x.part, order: "take"}, "SCO is recording Sam's order..."],
+    // line A, D1-dop: the process asks the supplier now, the answer due in two hours
+    call_first: (x) => ["POST", API + "/door/missing/" + encodeURIComponent(x.shipmentId) + "/call-first", undefined, "SCO is asking the supplier now..."],
+    ask_again: (x) => ["POST", API + "/door/missing/" + encodeURIComponent(x.shipmentId) + "/ask-again", undefined, "SCO is closing the issue..."],
+    // line A, D3: the scanner of the door
+    scan_arrival: (x) => ["POST", API + "/gate/arrival", {shipmentId: x.shipmentId}, "SCO is recording the arrival..."],
+    scan_move: (x) => ["POST", API + "/gate/move", {lotNumber: x.lotNumber}, "SCO is closing the issue..."],
+    // D6: the day from 09:00 again
+    start_over: (x) => ["POST", x.url, undefined, "Starting the day over..."]
+  };
+  let busy = false;
+  function act(name, x) {
+    if (busy) return;
+    const [method, path, body, doing] = ACTIONS[name](x);
+    busy = true;
+    document.body.classList.add("busy");
+    status(doing);
+    call(path, method, body)
+      .then(() => load())
+      .catch(e => {
+        if (e.login) return load();
+        // STUB until the step that builds the endpoint (line A: D1-dop, D3, D4; D6): the call is sent as agreed and
+        // the page says the endpoint is not there yet
+        status(e.missing ? "Not built yet: " + method + " " + path : "SCO answered: " + e.message, true);
+      })
+      .finally(() => { busy = false; document.body.classList.remove("busy"); });
+  }
+  const LABELS = {refuse_at_door: "Refuse at the door", take: "Take it", call_first: "Call first", ask_again: "Ask again",
+    scan_arrival: "scan arrival", scan_move: "scan move", start_over: "Start over"};
+  function button(name, x, cls) {
+    const b = el("button", "act " + name + (cls ? " " + cls : ""), LABELS[name]);
+    b.type = "button";
+    b.addEventListener("click", () => act(name, x));
+    return b;
+  }
+  function link(text, href, off) {
+    if (!href) { const s = el("span", "act off", text); s.title = off; return s; }
+    const a = el("a", "act", text);
+    a.href = href;
+    return a;
+  }
+
+  // ---- the page
+  function render(d) {
+    today = d;
+    $("login").hidden = true;
+    $("error").hidden = true;
+    $("title").textContent = d.title;
+    $("subtitle").textContent = d.subtitle;
+    document.title = d.title;
+    const seat = $("seat");
+    seat.hidden = !d.demo;
+    if (d.demo) seat.textContent = "Demo seat " + d.demo.seat + " of " + d.demo.seats
+      + (typeof d.demo.leaseEndsInSeconds === "number" ? ", " + Math.ceil(d.demo.leaseEndsInSeconds / 60) + " min left" : "");
+    const due = {}, miss = {};
+    for (const t of d.dueToday) due[t.shipmentId] = t;
+    for (const m of d.missing) miss[m.shipmentId] = m;
+    const fill = (id, kids) => $(id).replaceChildren(...kids.filter(k => k));
+    fill("under", under(d));
+    fill("needs", needs(d, due, miss));
+    $("needs").hidden = d.needsSam.length === 0;
+    fill("overnight", overnight(d));
+    fill("due", dueToday(d));
+    fill("missing", missing(d));
+    fill("air", air(d));
+    fill("scanner", scanner(d, due));
+    fill("foot", foot(d));
+    $("today").hidden = false;
+  }
+
+  function under(d) {
+    const cards = d.underFloor.map(u => el("div", "floor",
+      el("div", "fname", part(u.part)),
+      el("div", "fnum", el("b", null, num(u.stock)), " of " + num(u.floor)),
+      el("div", "bar", (() => { const i = el("i"); i.style.width = Math.min(100, 100 * u.stock / u.floor) + "%"; return i; })()),
+      el("small", null, num(u.onTrucks.qty) + " on " + plural(u.onTrucks.trucks, "truck", "trucks"))));
+    return [el("h2", null, "Under the floor"), el("div", "floors", ...cards)];
+  }
+
+  function head(title, count) {
+    return el("h2", null, title, count === undefined ? null : el("span", "count", num(count)));
+  }
+
+  function needs(d, due, miss) {
+    const items = d.needsSam.map(x => {
+      if (x.kind === "short_life_notice") {
+        const c = x.cost, t = due[x.shipmentId];
+        const promised = t && t.window.from === d.asOf ? ", promised today" : "";
+        const others = c.otherOnTheWay.map(o => num(o.qty) + " from " + o.supplier + (o.due === "today" ? ", due today" : ", " + plural(o.lateDays, "day", "days") + " late"));
+        return el("div", "need notice",
+          el("div", "what", "Turn it back at the door?", x.scenario ? tag("scenario line", "muted", "The one short label of the recorded day") : null),
+          el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + promised),
+          el("div", "line", el("b", null, part(x.part) + " " + num(x.qty)), ": label date " + dm(x.labelDate) + ", " + plural(x.daysLeft, "day", "days") + " left"),
+          el("ul", "cost",
+            el("li", null, "On paper after today's trucks: ", el("b", null, num(c.paper) + " of " + num(c.floor))),
+            el("li", null, "Usable whatever you decide: ", el("b", null, num(c.usable) + " of " + num(c.floor)), " - " + c.lotsNext, taskTag(2)),
+            el("li", null, "If you take it: ", el("b", null, "+" + num(c.expiringIfTaken)), " units that cannot ship", taskTag(4)),
+            c.replacementNotBefore ? el("li", null, "Replacement: not before " + dm(c.replacementNotBefore)) : null,
+            others.length ? el("li", null, "Also on the way: " + others.join("; ")) : null),
+          el("div", "acts", ...x.actions.map(a => button(a, x))));
+      }
+      if (x.kind === "call_first") {
+        const m = miss[x.shipmentId], c = x.covers;
+        return el("div", "need call",
+          el("div", "what", "Call first", m ? el("span", "rank", "#" + m.rank) : null),
+          el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + (m ? ", " + plural(m.daysLate, "day", "days") + " late" : "")),
+          el("div", "line", c.closesGap
+            ? ["brings " + part(c.part) + " back above the floor: ", el("b", null, num(c.after) + " of " + num(c.floor))]
+            : ["brings " + part(c.part) + " to ", el("b", null, num(c.after) + " of " + num(c.floor))],
+            " (" + num(c.stock) + " now, " + num(c.qty) + " on the truck)"),
+          m ? el("div", "proc", processText(m.process)) : null,
+          el("div", "acts", ...x.actions.map(a => button(a, x))));
+      }
+      if (x.kind === "supplier_silent") {
+        const m = miss[x.shipmentId];
+        return el("div", "need silent",
+          el("div", "what", "Yours: no answer", m ? el("span", "rank", "#" + m.rank) : null),
+          el("div", "who", x.supplier + ", truck " + truck(x.shipmentId)),
+          el("div", "line", "silent for " + plural(x.silentHours, "hour", "hours") + (m && m.covers ? "; carries " + part(m.covers.part) + ", " + num(m.covers.stock) + " of " + num(m.covers.floor) : "")),
+          el("div", "acts", ...x.actions.map(a => button(a, x))));
+      }
+      if (x.kind === "new_date_missed") {
+        return el("div", "need silent",
+          el("div", "what", "Yours: new date missed"),
+          el("div", "who", x.supplier + ", truck " + truck(x.shipmentId)),
+          el("div", "line", "promised " + dm(x.promised) + ", not here"),
+          el("div", "acts", ...x.actions.map(a => button(a, x))));
+      }
+      if (x.kind === "soft_goods_damp") {
+        return el("div", "need damp",
+          el("div", "what", "Soft goods by the door"),
+          el("div", "line", part(x.part) + ", lot " + x.lotNumber + ": damp from " + x.dampFrom + " - the scanner moves it to the dry zone"));
+      }
+      return el("div", "need", x.kind);
+    });
+    return [head("Needs Sam", d.needsSam.length), el("div", "needlist", ...items)];
+  }
+
+  function processText(p) {
+    if (!p) return "";
+    if (p.state === "answered") return "answered";
+    const called = p.calledFirstAt ? "called first by Sam " + when(p.calledFirstAt) + " - " : "";
+    if (p.state === "with_sam") return called + "asked " + when(p.askedAt) + ", no answer: with Sam since " + when(p.handedToSamAt);
+    if (p.state === "silent") return called + "asked " + when(p.askedAt) + ", silent";
+    return called + "asked " + when(p.askedAt) + " - answer due by " + when(p.answerDueBy) + " - then yours";
+  }
+
+  function overnight(d) {
+    const o = d.overnight;
+    const list = el("ol", "events", ...o.events.map(e => el("li", "ev " + e.source, el("span", "at", when(e.at)), el("span", "src", e.source), el("span", null, e.text))));
+    return [head("Overnight"),
+      el("p", "sum", el("b", null, num(o.answered)), " answered, ", el("b", null, num(o.waiting)), " waiting, ",
+        el("b", null, num(o.handedToSam)), " handed to Sam"),
+      o.events.length ? list : el("p", "muted", "Nothing since the door closed.")];
+  }
+
+  function lineRow(l) {
+    return el("span", "ln", part(l.part) + " " + num(l.qty),
+      l.softGoods ? tag("soft", "soft", "Cookies or candy: the dry zone in damp air") : null,
+      l.underFloor ? tag(num(l.underFloor.stock) + " of " + num(l.underFloor.floor), "under", "Under the floor: usable stock of " + num(l.underFloor.floor)) : null,
+      l.notice ? tag("label " + dm(l.notice.labelDate) + ", " + l.notice.daysLeft + " d", l.notice.daysLeft < 21 ? "short" : "muted", "The label date of the supplier's notice") : null,
+      l.samOrder ? tag(l.samOrder === "refuse_at_door" ? "refuse at the door - Sam" : "take - Sam", "order") : null);
+  }
+
+  function onTime(t) {
+    if (!t.onTime || typeof t.onTime.m !== "number") return null;
+    return el("span", "ontime", "on time " + num(t.onTime.n) + " of " + num(t.onTime.m), taskTag(1));
+  }
+
+  function dueToday(d) {
+    const rows = d.dueToday.map(t => el("div", "row",
+      el("div", "rh", el("b", null, t.supplier), " truck " + truck(t.shipmentId),
+        el("span", "win", t.window.from === d.asOf ? "promised today" : "window " + dm(t.window.from) + " - " + dm(t.window.to))),
+      el("div", "rs", onTime(t), el("span", "muted", t.usualDelayDays ? "usually " + plural(t.usualDelayDays, "day", "days") + " late" : "usually on time")),
+      el("div", "lines", ...t.lines.map(lineRow))));
+    return [head("Due today", d.dueToday.length), el("div", "rows", ...rows)];
+  }
+
+  function missing(d) {
+    const rows = d.missing.map(m => {
+      const c = m.covers;
+      return el("div", "row" + (c ? " covers" : ""),
+        el("div", "rh", el("span", "rank", "#" + m.rank), el("b", null, m.supplier), " truck " + truck(m.shipmentId),
+          el("span", "late", plural(m.daysLate, "day", "days") + " late")),
+        c ? el("div", "cov", part(c.part) + " " + num(c.stock) + " of " + num(c.floor) + ": ",
+          c.closesGap ? el("b", null, "brings " + part(c.part) + " back above the floor: " + num(c.after) + " of " + num(c.floor))
+            : "brings " + num(c.qty) + ", " + num(c.after) + " of " + num(c.floor)) : null,
+        el("div", "lines", ...m.lines.map(lineRow)),
+        el("div", "proc " + m.process.state, m.answer
+          ? ["answered " + when(m.answer.at) + " by " + m.answer.by + ": ", el("b", null, "comes " + dm(m.answer.newDate))]
+          : processText(m.process)),
+        el("div", "acts",
+          m.process.state === "asked" ? button("call_first", m, "small") : null,
+          link("supplier's page", m.supplierPage, "The supplier's page of this question comes with the supplier step"),
+          link("Report", m.report, "The external report comes with the bonus step")));
+    });
+    return [head("Missing", d.missing.length), el("p", "muted", "Whom to call first: the truck whose part is furthest under its floor first; on a tie, the one that brings it back above the floor, then the later one."), el("div", "rows", ...rows)];
+  }
+
+  function air(d) {
+    const a = d.air;
+    const strip = el("div", "hours", ...a.hours.map(h => {
+      const c = el("div", "hr" + (h.damp ? " damp" : ""), el("span", null, String(h.at).slice(11, 13)), el("b", null, num(h.rh)));
+      c.title = when(h.at) + ": " + h.rh + "% relative humidity";
+      return c;
+    }));
+    return [el("h2", null, "Air", taskTag(3)),
+      el("p", a.dampFrom ? "rule" : "muted", a.rule || "No damp hours in the next 24 hours."),
+      strip,
+      ...(a.issues.length ? a.issues.map(i => el("p", "issue", i.description)) : [el("p", "muted", "No open humidity issue in SCO.")])];
+  }
+
+  function scanner(d, due) {
+    const items = d.scanner.map(s => s.action === "scan_arrival"
+      ? el("div", "scan", el("span", null, (due[s.shipmentId] ? due[s.shipmentId].supplier + ", " : "") + "truck " + truck(s.shipmentId)), button("scan_arrival", s, "small"))
+      : el("div", "scan", el("span", null, "lot " + s.lotNumber), button("scan_move", s, "small")));
+    return [el("h2", null, "Scanner at the door", el("span", "count muted", "demo")),
+      items.length ? el("div", "scans", ...items) : el("p", "muted", "No truck left to scan today.")];
+  }
+
+  function foot(d) {
+    const l = d.links || {};
+    const tasks = el("a", null, "The four contest tasks");
+    tasks.href = l.tasks || "tasks.html";
+    return [tasks,
+      l.report ? (() => { const a = el("a", null, "Report"); a.href = l.report; return a; })() : null,
+      l.startOver ? button("start_over", {url: l.startOver}, "small") : null];
+  }
+
+  load();
+})();
