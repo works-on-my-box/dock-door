@@ -35,6 +35,8 @@
   let today = null;
   // a time of the door: "17:00" on the day of the page, "10 Dec 17:00" on another day
   const when = iso => !iso ? "-" : (String(iso).slice(0, 10) === today.asOf ? "" : dm(iso) + " ") + String(iso).slice(11, 16);
+  // the middle dot and the dash of the page's lines; the source stays ASCII
+  const SEP = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ";
   const tag = (text, cls, title) => { const t = el("span", "tag" + (cls ? " " + cls : ""), text); if (title) t.title = title; return t; };
   const taskTag = n => tag("task " + n, "task", "Contest task " + n + " where it works");
 
@@ -94,12 +96,13 @@
 
   // ---- the actions: each one call of the API; the status line says what SCO is doing until it answers
   const ACTIONS = {
-    // line A, D4: Sam's order on a line of a notice
-    refuse_at_door: (x) => ["POST", API + "/door/line/" + encodeURIComponent(x.shipmentId) + "/order", {part: x.part, order: "refuse_at_door"}, "SCO is recording Sam's order..."],
+    // Sam's order on a line of a notice; a refusal opens the issue of the replacement date
+    refuse_at_door: (x) => ["POST", API + "/door/line/" + encodeURIComponent(x.shipmentId) + "/order", {part: x.part, order: "refuse_at_door"}, "SCO is recording Sam's order and asking the supplier..."],
     take: (x) => ["POST", API + "/door/line/" + encodeURIComponent(x.shipmentId) + "/order", {part: x.part, order: "take"}, "SCO is recording Sam's order..."],
-    // line A, D1-dop: the process asks the supplier now, the answer due in two hours
+    // the process asks the supplier now, the answer due in two hours
     call_first: (x) => ["POST", API + "/door/missing/" + encodeURIComponent(x.shipmentId) + "/call-first", undefined, "SCO is asking the supplier now..."],
-    ask_again: (x) => ["POST", API + "/door/missing/" + encodeURIComponent(x.shipmentId) + "/ask-again", undefined, "SCO is closing the issue..."],
+    // an issue the process handed to Sam goes back to the process: asked again now
+    ask_again: (x) => ["POST", API + "/door/missing/" + encodeURIComponent(x.shipmentId) + "/ask-again", undefined, "SCO is asking the supplier again..."],
     // line A, D3: the scanner of the door
     scan_arrival: (x) => ["POST", API + "/gate/arrival", {shipmentId: x.shipmentId}, "SCO is recording the arrival..."],
     scan_move: (x) => ["POST", API + "/gate/move", {lotNumber: x.lotNumber}, "SCO is closing the issue..."],
@@ -117,7 +120,7 @@
       .then(() => load())
       .catch(e => {
         if (e.login) return load();
-        // STUB until the step that builds the endpoint (line A: D1-dop, D3, D4; D6): the call is sent as agreed and
+        // STUB until the step that builds the endpoint (line A: D3, D5; D6): the call is sent as agreed and
         // the page says the endpoint is not there yet
         status(e.missing ? "Not built yet: " + method + " " + path : "SCO answered: " + e.message, true);
       })
@@ -234,13 +237,35 @@
     return [head("Needs Sam", d.needsSam.length), el("div", "needlist", ...items)];
   }
 
+  // the state of a question as SCO keeps it: "called first by Sam 09:00 . answer due by 11:00 . then yours"
   function processText(p) {
     if (!p) return "";
+    if (p.state === "opened") return "SCO is opening the question...";
     if (p.state === "answered") return "answered";
-    const called = p.calledFirstAt ? "called first by Sam " + when(p.calledFirstAt) + " - " : "";
-    if (p.state === "with_sam") return called + "asked " + when(p.askedAt) + ", no answer: with Sam since " + when(p.handedToSamAt);
-    if (p.state === "silent") return called + "asked " + when(p.askedAt) + ", silent";
-    return called + "asked " + when(p.askedAt) + " - answer due by " + when(p.answerDueBy) + " - then yours";
+    const asked = p.calledFirstAt ? "called first by Sam " + when(p.calledFirstAt) : "asked " + when(p.askedAt);
+    if (p.state === "with_sam") return asked + ", no answer" + SEP + "with Sam since " + when(p.handedToSamAt);
+    if (p.state === "silent") return asked + ", no answer by " + when(p.answerDueBy);
+    return asked + SEP + "answer due by " + when(p.answerDueBy) + SEP + "then yours";
+  }
+
+  // the supplier's answer to a missing truck: "Due 12 Dec - new date from ...", the issue closed with his name
+  function answerText(m) {
+    const a = m.answer;
+    return el("div", "proc answered", el("b", null, "Due " + dm(a.newDate)), DASH + "new date from " + a.by + SEP,
+      m.process.state === "answered" ? "issue closed by " + a.by + ", " + when(a.at) : "SCO is closing the issue...");
+  }
+
+  // Sam's order on a line and, for a refusal, the question of the replacement date to the supplier
+  function orderRows(t) {
+    return t.lines.filter(l => l.samOrder).map(l => {
+      const r = l.replacement;
+      return el("div", "order",
+        el("b", null, part(l.part) + ": " + (l.samOrder === "refuse_at_door" ? "refuse at the door" : "take it") + DASH + "Sam, " + when(l.samOrderAt)),
+        r ? el("div", "owes", "Supplier owes a date: " + t.supplier + SEP,
+          r.answer ? ["replacement on ", el("b", null, dm(r.answer.newDate)), r.process.state === "answered" ? SEP + "issue closed by " + r.answer.by : ""]
+            : processText(r.process),
+          " ", link("supplier's page", r.supplierPage, "The link comes when SCO asks the supplier")) : null);
+    });
   }
 
   function overnight(d) {
@@ -256,8 +281,7 @@
     return el("span", "ln", part(l.part) + " " + num(l.qty),
       l.softGoods ? tag("soft", "soft", "Cookies or candy: the dry zone in damp air") : null,
       l.underFloor ? tag(num(l.underFloor.stock) + " of " + num(l.underFloor.floor), "under", "Under the floor: usable stock of " + num(l.underFloor.floor)) : null,
-      l.notice ? tag("label " + dm(l.notice.labelDate) + ", " + l.notice.daysLeft + " d", l.notice.daysLeft < 21 ? "short" : "muted", "The label date of the supplier's notice") : null,
-      l.samOrder ? tag(l.samOrder === "refuse_at_door" ? "refuse at the door - Sam" : "take - Sam", "order") : null);
+      l.notice ? tag("label " + dm(l.notice.labelDate) + ", " + l.notice.daysLeft + " d", l.notice.daysLeft < 21 ? "short" : "muted", "The label date of the supplier's notice") : null);
   }
 
   function onTime(t) {
@@ -270,29 +294,31 @@
       el("div", "rh", el("b", null, t.supplier), " truck " + truck(t.shipmentId),
         el("span", "win", t.window.from === d.asOf ? "promised today" : "window " + dm(t.window.from) + " - " + dm(t.window.to))),
       el("div", "rs", onTime(t), el("span", "muted", t.usualDelayDays ? "usually " + plural(t.usualDelayDays, "day", "days") + " late" : "usually on time")),
-      el("div", "lines", ...t.lines.map(lineRow))));
+      el("div", "lines", ...t.lines.map(lineRow)),
+      ...orderRows(t)));
     return [head("Due today", d.dueToday.length), el("div", "rows", ...rows)];
   }
 
   function missing(d) {
     const rows = d.missing.map(m => {
-      const c = m.covers;
-      return el("div", "row" + (c ? " covers" : ""),
+      const c = m.covers, a = m.answer, p = m.process;
+      return el("div", "row" + (c ? " covers" : "") + (a ? " answered" : ""),
         el("div", "rh", el("span", "rank", "#" + m.rank), el("b", null, m.supplier), " truck " + truck(m.shipmentId),
           el("span", "late", plural(m.daysLate, "day", "days") + " late")),
         c ? el("div", "cov", part(c.part) + " " + num(c.stock) + " of " + num(c.floor) + ": ",
-          c.closesGap ? el("b", null, "brings " + part(c.part) + " back above the floor: " + num(c.after) + " of " + num(c.floor))
+          c.closesGap ? el("b", null, a ? part(c.part) + " back above the floor on " + dm(a.newDate) + ": " + num(c.after) + " of " + num(c.floor)
+            : "brings " + part(c.part) + " back above the floor: " + num(c.after) + " of " + num(c.floor))
             : "brings " + num(c.qty) + ", " + num(c.after) + " of " + num(c.floor)) : null,
         el("div", "lines", ...m.lines.map(lineRow)),
-        el("div", "proc " + m.process.state, m.answer
-          ? ["answered " + when(m.answer.at) + " by " + m.answer.by + ": ", el("b", null, "comes " + dm(m.answer.newDate))]
-          : processText(m.process)),
+        ...orderRows(m),
+        a ? answerText(m) : el("div", "proc " + p.state, processText(p)),
         el("div", "acts",
-          m.process.state === "asked" ? button("call_first", m, "small") : null,
-          link("supplier's page", m.supplierPage, "The supplier's page of this question comes with the supplier step"),
+          !a && p.state === "asked" && !p.calledFirstAt ? button("call_first", m, "small") : null,
+          !a && p.state === "with_sam" ? button("ask_again", m, "small") : null,
+          link("supplier's page", m.supplierPage, "The link comes when SCO asks the supplier"),
           link("Report", m.report, "The external report comes with the bonus step")));
     });
-    return [head("Missing", d.missing.length), el("p", "muted", "Whom to call first: the truck whose part is furthest under its floor first; on a tie, the one that brings it back above the floor, then the later one."), el("div", "rows", ...rows)];
+    return [head("Missing", d.missing.length), el("p", "muted", "Whom to call first: the truck whose part is furthest under its floor first; on a tie, the one that brings it back above the floor, then the later one. Trucks whose supplier has answered come last."), el("div", "rows", ...rows)];
   }
 
   function air(d) {

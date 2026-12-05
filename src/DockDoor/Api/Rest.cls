@@ -420,17 +420,23 @@ ClassMethod DayRecorded() As %Status
 
 /// GET /door/today[?asOf=2026-12-11][&amp;at=09:00] — Sam's orders for today at the dock door, the answer of the page
 /// /dock-door/ (DockDoor.Door.Today): under the floor, what needs Sam, overnight, due today, missing in the order to
-/// call them, the air, the scanner lane. asOf defaults to the app's asOf, at to the start of the recorded day.
+/// call them, the air, the scanner lane. The door shows its own clock (DockDoor.Day): the questions and orders are
+/// those of SCO now, so asOf and at, when given, are the day and the time of that clock (another one: 400 notTheClock;
+/// the clock moves with POST /day/clock).
 ClassMethod DoorToday() As %Status
 {
-    set asOf = $get(%request.Data("asOf", 1), ##class(DockDoor.AsOf).Date())
+    set now = ##class(DockDoor.Day).Now()
+    set asOf = $get(%request.Data("asOf", 1), $piece(now, " "))
     set asOfH = $select(asOf ? 4N1"-"2N1"-"2N: $zdateh(asOf, 3, , , , , , , -1), 1: -1)
     if asOfH = -1 quit ..Reply(400, {"reason": "badRequest", "error": "asOf must be a date like 2026-12-11"})
     set at = $get(%request.Data("at", 1))
     if (at '= "") && ((at '? 2N1":"2N) || (+$piece(at, ":") > 23) || (+$piece(at, ":", 2) > 59)) quit ..Reply(400, {"reason": "badRequest", "error": "at must be a time like 09:00"})
+    if ($zdate(asOfH, 3) '= $piece(now, " ")) || ((at '= "") && (at '= $extract($piece(now, " ", 2), 1, 5))) {
+        quit ..Reply(400, {"reason": "notTheClock", "error": ("The door shows the warehouse clock, "_$extract(now, 1, 16)_"; it moves with POST /day/clock"), "clock": (now)})
+    }
     set json = "", err = ""
     try {
-        set json = ##class(DockDoor.Door.Today).Json($zdate(asOfH, 3), at)
+        set json = ##class(DockDoor.Door.Today).Json($zdate(asOfH, 3))
     } catch ex {
         set err = ex.DisplayString()
     }

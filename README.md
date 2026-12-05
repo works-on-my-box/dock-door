@@ -61,7 +61,13 @@ Sam's user: `sam`, password `dockdoor` (another one: `SAM_PASSWORD=... ./setup.s
 ./test.sh
 ```
 
-`./test.sh` checks the running app: it computes the expected numbers itself, from the CSV files of the data the app loaded (the copy in the image, `/opt/dock-door/dataset/`) for tasks 1, 2 and 4, and from the saved Open-Meteo answer `data/weather/open-meteo-sample.json` for task 3 (it also checks that the humidity service asked the container `weather` over HTTP and that this container has no port on the host), and compares them with the answers of the checks above; the door checks (`tests/test_door_question.py`, `tests/test_door_supplier_answer.py`) take the trucks and windows from `tests/gate_numbers.py`, answer as a supplier, call first and turn a line back as Sam, move the warehouse clock and read everything back from the SCO REST API, then begin the recorded day again. One `ok` or `FAIL` line per check (203 checks; `time:` lines give the time of a step against its budget), exit code 0 only when all checks are `ok`. It needs only Docker: it runs with the Python of the SCO image in a one-off container next to the app. One file: `./test.sh test_task2_next_lot.py`.
+`./test.sh` checks the running app: it computes the expected numbers itself, from the CSV files of the data the app loaded (the copy in the image, `/opt/dock-door/dataset/`) for tasks 1, 2 and 4, and from the saved Open-Meteo answer `data/weather/open-meteo-sample.json` for task 3 (it also checks that the humidity service asked the container `weather` over HTTP and that this container has no port on the host), and compares them with the answers of the checks above; the door checks (`tests/test_door_question.py`, `tests/test_door_supplier_answer.py`, `tests/test_door_today.py`) take the trucks and windows from `tests/gate_numbers.py`, answer as a supplier, call first and turn a line back as Sam, move the warehouse clock and read everything back from the SCO REST API, then begin the recorded day again. One `ok` or `FAIL` line per check (203 checks; `time:` lines give the time of a step against its budget), exit code 0 only when all checks are `ok`. It needs only Docker: it runs with the Python of the SCO image in a one-off container next to the app. One file: `./test.sh test_task2_next_lot.py`.
+
+One problem from the data to the screen in a browser without a window - Sam's page, "Call first" on the first truck to call, the supplier's page of its question, his new date, Sam's page again, then SCO itself - with the time of each step, is a separate command (it needs Node 18 or later and Playwright with its Chromium: `npm install -g playwright && npx playwright install chromium`):
+
+```bash
+NODE_PATH=$(npm root -g) node tests/judge_path.js
+```
 
 ## Code
 
