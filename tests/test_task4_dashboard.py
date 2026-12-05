@@ -141,8 +141,8 @@ def run(t):
     t.check_map("task 4: revenue by product", revenue, got)
 
     # --- the page: open without a login, the API under Sam's login
-    status, html = t.call("/dock-door/", auth=False)
-    t.check("task 4: the page /dock-door/ opens without a login", (200, "Dock Door - CrunchCo warehouse"), (status, title(html)))
+    status, html = t.call("/dock-door/tasks", auth=False)
+    t.check("task 4: the page /dock-door/tasks opens without a login", (200, "Dock Door - the four contest tasks"), (status, title(html)))
     sam = sam_login(t)
     t.check("task 4: page API without a login: 401", 401, t.call("/api/dock-door/dashboard", auth=False)[0])
     status, page = t.call("/api/dock-door/dashboard", auth=sam)

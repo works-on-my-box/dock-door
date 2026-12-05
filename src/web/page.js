@@ -1,5 +1,6 @@
-// Dock Door: the page. It reads one answer of the API with Sam's login - GET /dashboard (tasks 1-4 and the data
-// loaded) - and builds the page from its fields. Every value goes into the page as text (textContent, new elements).
+// Dock Door: the page of the four contest tasks (tasks.html; Sam's page is index.html, door.js). It reads one answer
+// of the API with Sam's login - GET /dashboard (tasks 1-4 and the data loaded) - and builds the page from its fields.
+// Every value goes into the page as text (textContent, new elements).
 "use strict";
 (function () {
   const cfg = window.DOCKDOOR || {};

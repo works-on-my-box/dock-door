@@ -76,6 +76,10 @@ ClassMethod CreateSam(password As %String)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.Product, SC_Data.ProductInventory, SC_Data.Issue,"
         _" SC_Core_Analytics_KPI.KpiDefinition, SC_Core_Analytics_KPI.DeepseeKpiSpec, SC_Core_Analytics_KPI.KpiDimension TO DockDoorSam")
     write "SQL SELECT for DockDoorSam: ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
+    // and of the dock door page (GET /door/today, DockDoor.Door.Today)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.Supplier, SC_Data.InventoryThreshold, SC_Data.SupplyShipment,"
+        _" SC_Data.SupplyShipmentLine, SC_Data.HumidityReading TO DockDoorSam")
+    write "SQL SELECT of the door page for DockDoorSam: ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
 }
 
 /// Web application of the page: /dock-door/, the page files (HTML and JS, no data) of <var>dir</var>,

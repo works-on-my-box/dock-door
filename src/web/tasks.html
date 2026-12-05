@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock Door - the four contest tasks</title>
+<!-- The four contest tasks as one table: HTML, CSS and JS files only, no data and no script in this file. The numbers
+     come from /api/dock-door/dashboard with Sam's login (page.js). Sam's page is index.html. -->
+<link rel="stylesheet" href="page.css">
+<script src="config.js"></script>
+<script src="page.js" defer></script>
+</head><body>
+<header class="top">
+  <div class="brand"><h1>Dock Door</h1><span class="where">CrunchCo Distribution Center</span></div>
+  <div class="day" id="day"></div>
+  <a class="back" href="index.html">Sam's orders for today</a>
+</header>
+<p class="warn" id="error" hidden></p>
+<form id="login" class="login" hidden><p>Sign in to see the warehouse.</p><p class="warn" id="loginError"></p>
+<label>User name<input id="user" autocomplete="username" value="sam"></label>
+<label>Password<input id="password" type="password" autocomplete="current-password"></label>
+<button type="submit">Sign in</button></form>
+<main id="today" hidden>
+  <p class="author"><b>Same author as Sam's Morning.</b> Both apps load the contest data with the same loader and solve
+  the four contest tasks the same way. Sam's Morning carries the snapshot over the weekend to Monday 14 Dec and plans
+  weeks ahead; Dock Door stays on the snapshot day, 11 Dec, and adds only the door's own records. Everything else
+  here &mdash; the dock door page, the receiving API, the supplier page, the door issues and cubes &mdash; exists only
+  in this repository.</p>
+  <section class="bottom" id="bottom"></section>
+</main>
+</body></html>
