@@ -3,9 +3,11 @@ dock door counted from the CSV files and data/gate/ without IRIS (tests/gate_num
 
 1. The answer has exactly the fields of the page, in every block and every kind of what needs Sam.
 2. On the day of data/gate/day.json (the contest snapshot, 09:00, the recorded day begun again): under the floor, the
-   price of turning back the short label, whom to call first and what each missing truck brings (the answered ones
+   price of turning back the short label (all its fields, as tests/test_door_cost.py checks the price SCO counts for
+   the line), whom to call first and what each missing truck brings (the answered ones
    last), the state of each question as SCO keeps it, what needs Sam, overnight, due today with the supplier's
-   on-time count (task 1), the scanner lane - each equal to the numbers of tests/gate_day.py and tests/gate_numbers.py.
+   on-time count (task 1), the scanner lane - each equal to the numbers of tests/gate_day.py and tests/gate_numbers.py
+   (the replacement not before: asOf plus the supplier's lead time from the CSV files).
    The door shows the warehouse clock: another day or hour is 400.
 3. The air of the next 24 hours: the humidity readings of SCO (task 3), damp at 90% or more, and the open humidity
    issues of the dashboard.
@@ -207,6 +209,8 @@ def got(d):
 NAMES = {
     "underFloor": "under the floor: part, usable stock, floor, units and trucks with the window open or missed",
     "refusal": "the short label: label date, days left, on paper, usable, floor, the others on the way, cannot ship if taken",
+    "price": "the short label: every field of its price (on paper, usable, floor, the others on the way, replacement not "
+             "before asOf + the supplier's lead time, lots/next, cannot ship if taken), as tests/test_door_cost.py",
     "order": "missing: the trucks without an answer first, each part in the order to call them (the part furthest "
              "under its floor first; on a tie the truck that brings it back above the floor, then the later)",
     "missing": "missing: rank, supplier, days late, what it brings against the floor, lines",
@@ -221,6 +225,9 @@ NAMES = {
 
 def compare(t, d, n, p, day, answers, at):
     want, have = expected(n, p, day, answers), got(d)
+    cost = load("test_door_cost")
+    want["price"] = [cost.price(t, load("gate_numbers"), r)[0] for r in p["refusal"]]
+    have["price"] = [cost.facts(x["cost"]) for x in d["needsSam"] if x["kind"] == "short_life_notice"]
     for key in NAMES:
         name = "door today {}: {}".format(at, NAMES[key])
         if isinstance(want[key], dict):
@@ -341,6 +348,10 @@ def check_actions(t, d, p):
              take.get("replacement")))
     t.check("door buttons: after Sam's order the short label waits for him no more", [],
             [x["shipmentId"] for x in after["needsSam"] if x["kind"] == "short_life_notice"])
+    _, price = t.call("/api/dock-door/door/line/" + r["shipmentId"] + "/cost?part=" + r["item"], auth=SAM)
+    t.check("door buttons: the order in the line is the one of the price of the line (GET .../cost, DockDoor.Door.Cost)",
+            (ref.get("samOrder"), ref.get("samOrderAt")),
+            (price.get("samOrder"), price.get("samOrderAt")) if isinstance(price, dict) else price)
     i = t.get("/api/SC/scdata/v1/issues/" + rep["issueId"]) if rep.get("issueId") else {}
     t.check("door buttons: the issue of the refusal in SCO: {}, open, {}, the one of Sam's order".format(CATEGORY, r["supplier"]),
             (CATEGORY, "open", r["supplier"], o.get("issue") if isinstance(o, dict) else o),

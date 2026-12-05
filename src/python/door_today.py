@@ -7,7 +7,8 @@ with ScoSource. The numbers come from two places:
   (DockDoor.Day); the usual delay of each supplier (DockDoor.Supplier.Window, the one rule of the delivery window);
   the questions of the door - the SupplierOwesDate issue of each truck that missed its window, the state of its
   supplier process and the link of the question (DockDoor.Supplier.Ask), the suppliers' answers (SupplierAnswer) -
-  and Sam's orders at the door (DoorOrder) with the issue a refusal opened;
+  and Sam's orders at the door (DoorOrder) with the issue a refusal opened; the price of turning back a line and
+  Sam's order on it (DockDoor.Door.Cost, the answer of GET /door/line/{shipmentId}/cost);
 - the door's own records of the day, data/gate/day.json: the supplier notices with label dates and the arrivals,
   used when they are of the same asOf.
 
@@ -18,9 +19,10 @@ the CSV files without IRIS:
   missed it ("Missing") or is due later. A truck whose supplier has answered with a new date stays in Missing.
 - Usable, as in task 2: a lot that expires on or after asOf + 21 days, 00:00; a line on a truck whose label date
   (its notice) is on or after that day. A part is under the floor when its usable stock is below its lower threshold.
-- The price of turning back a line with a short label: on paper, usable stock plus every unit of the part on the
-  trucks promised for asOf; usable, usable stock plus their usable units, whatever Sam decides. Once Sam has given
-  his order on the line it waits for him no more: the order is in the line.
+- The price of turning back a line with a short label is the one SCO counts for that line (DockDoor.Door.Cost): on
+  paper and usable after today's trucks, the other trucks on the way with the part, the replacement not before asOf
+  plus the supplier's lead time, lots/next and the units of the task 4 KPI if it is taken. Once Sam has given his
+  order on the line it waits for him no more: the order is in the line, as the price of the line gives it.
 - Whom to call first: the missing trucks without an answer first, then those with one; in each, the trucks that carry
   a part under the floor, the part furthest below its floor first (usable stock as a share of the floor); on a tie,
   the truck that brings the part back above the floor (usable stock after today's trucks plus its units reach the
@@ -32,7 +34,7 @@ the CSV files without IRIS:
   with their source ("sample forecast": the saved storm the humidity feed replays from asOf, damp from 10:00). The lots
   by the door: the lots the door received in zone dock, each with its issue of soft goods in damp air
   (DockDoor.Gate.Damp); that issue waits for Sam once the move is overdue.
-Fields of other steps are null until those steps fill them: the earliest replacement date, the external report.
+Fields of other steps are null until those steps fill them: the external report.
 """
 import json
 import os
@@ -182,6 +184,11 @@ class ScoSource:
         return {r[0]: {"order": r[1], "at": moment(r[2]), "issueId": r[3] or None} for r in self.q(
             "SELECT supplyShipmentLineId, samOrder, %ODBCOUT(orderedAt), issueId FROM SC_Data.DoorOrder")}
 
+    def price(self, line):
+        # the price of turning back a line at the door and Sam's order on it, counted in SCO (DockDoor.Door.Cost, the
+        # answer of GET /door/line/{shipmentId}/cost)
+        return json.loads(self.iris.cls("DockDoor.Door.Cost").Json(line))
+
 
 def read_gate(folder):
     """The door's records of data/gate/: day.json."""
@@ -230,10 +237,9 @@ def build(src, gate, as_of, demo=None):
     label = lambda sid, n: notices.get(sid, {}).get(n, {}).get("labelDate")
     good = lambda sid, n: label(sid, n) is None or day(label(sid, n)) >= cutoff
     todays = [t for t in trucks if t["start"] == today]
-    paper, tonight = dict(usable), dict(usable)
+    tonight = dict(usable)
     for t in todays:
         for n, item, quantity, _ in t["lines"]:
-            paper[item] = paper.get(item, 0) + quantity
             tonight[item] = tonight.get(item, 0) + (quantity if good(t["id"], n) else 0)
 
     # Sam's orders at the door and the suppliers' answers, as SCO keeps them
@@ -242,10 +248,12 @@ def build(src, gate, as_of, demo=None):
 
     def line(t, n, item, quantity, uid):
         lab, o = label(t["id"], n), orders.get(uid)
+        # Sam's order and its time as the price of the line gives them (DockDoor.Door.Cost)
+        p = src.price(uid) if o else {"samOrder": None, "samOrderAt": None}
         return {"part": name(item), "qty": number(quantity), "softGoods": is_part(item) and products[item][2] in SOFT,
                 "underFloor": {"stock": under[item][0], "floor": under[item][1]} if item in under else None,
                 "notice": {"labelDate": lab, "daysLeft": (day(lab) - today).days} if lab else None,
-                "samOrder": o["order"] if o else None, "samOrderAt": stamp(o["at"]) if o else None,
+                "samOrder": p["samOrder"], "samOrderAt": p["samOrderAt"],
                 # a refusal: the question of the replacement date to the supplier, its SCO issue and his answer
                 "replacement": dict(src.question(o["issueId"]), answer=replacements.get(o["issueId"]))
                 if o and o["issueId"] else None}
@@ -280,23 +288,12 @@ def build(src, gate, as_of, demo=None):
         for n, item, quantity, uid in t["lines"]:
             if t["status"] == "later" or good(t["id"], n) or label(t["id"], n) is None or uid in orders:
                 continue
-            others = [o for o in trucks if o["id"] != t["id"] and o["status"] != "later"
-                      and any(i2 == item for _, i2, _, _ in o["lines"])]
             needs.append({"kind": "short_life_notice", "shipmentId": t["id"], "supplier": t["supplier"],
                           "part": name(item), "qty": number(quantity), "labelDate": label(t["id"], n),
                           "daysLeft": (day(label(t["id"], n)) - today).days,
                           "scenario": bool(notices[t["id"]][n].get("scenario")),
-                          "cost": {"paper": number(paper[item]), "usable": number(tonight[item]),
-                                   "floor": number(floors[item]) if item in floors else None,
-                                   "otherOnTheWay": [dict({"qty": number(q), "supplier": o["supplier"]},
-                                                          **({"due": "today"} if o["status"] == "inWindow" else
-                                                             {"lateDays": (today - o["end"]).days}))
-                                                     for o in sorted(others, key=lambda o: (o["status"] != "inWindow",
-                                                                                            o["end"], o["id"]))
-                                                     for _, i2, q, _ in o["lines"] if i2 == item],
-                                   "replacementNotBefore": None,  # asOf + the supplier's lead time: D4
-                                   "lotsNext": "lots/next will not ship a lot with less than {} days".format(MIN_DAYS),
-                                   "expiringIfTaken": number(quantity)},
+                          # the four facts of the price, counted in SCO for this line
+                          "cost": src.price(uid)["cost"],
                           "actions": ["refuse_at_door", "take"]})
     for m in missing:
         o, p = m["out"], m["out"]["process"]

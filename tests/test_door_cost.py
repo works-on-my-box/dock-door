@@ -54,6 +54,28 @@ def facts(c):
     return dict(c, otherOnTheWay=sorted((o["qty"], o["supplier"], o.get("due", o.get("lateDays"))) for o in c["otherOnTheWay"]))
 
 
+def price(t, g, r):
+    """What the price of turning back the line r of tests/gate_day.py ("refusal") must be, as facts() gives it: the
+    numbers of tests/gate_day.py and the replacement not before asOf plus the supplier's lead time from the CSV files
+    (the median of the days from the purchase order to the arrival, deliveries by asOf). Also tests/test_door_today.py
+    checks needsSam[].cost of door/today with it. Returns (the price, those days of each delivery, the median)."""
+    shipments = {s["ID"]: s for s in t.csv("supplyShipments.csv")}
+    order_of = {l["ShipmentId"]: l["OrderId"] for l in t.csv("supplyShipmentLines.csv")}
+    placed = {p["ID"]: p["PlacedDate"][:10] for p in t.csv("purchaseOrders.csv")}
+    supplier = shipments[r["shipmentId"]]["SupplierId"]
+    lead = sorted((date.fromisoformat(s["DeliveryDate"][:10]) - date.fromisoformat(placed[order_of[s["ID"]]])).days
+                  for s in shipments.values() if s["SupplierId"] == supplier and s["DeliveryDate"]
+                  and s["DeliveryDate"][:10] <= t.as_of and placed.get(order_of.get(s["ID"])))
+    usual = lead[(len(lead) + 1) // 2 - 1]
+    want = {"paper": r["paper"], "usable": r["usable"], "floor": r["floor"],
+            "otherOnTheWay": sorted((o["quantity"], o["supplier"], "today" if o["status"] == "inWindow" else o["daysMissed"])
+                                    for o in r["otherOnTheWay"]),
+            "replacementNotBefore": str(date.fromisoformat(t.as_of) + timedelta(days=usual)),
+            "lotsNext": "lots/next will not ship a lot with less than {} days".format(g.MIN_DAYS),
+            "expiringIfTaken": r["expiringIfTaken"]}
+    return want, lead, usual
+
+
 def run(t):
     g, gd = load("gate_numbers"), load("gate_day")
     with open(os.path.join(ROOT, "data", "gate", "day.json"), encoding="ascii") as f:
@@ -74,26 +96,13 @@ def run(t):
     order = "/api/dock-door/door/line/{}/order".format(ship)
 
     # what the answer must say: tests/gate_day.py, and the lead time and the expiring units from the CSV files
-    shipments = {s["ID"]: s for s in t.csv("supplyShipments.csv")}
-    order_of = {l["ShipmentId"]: l["OrderId"] for l in t.csv("supplyShipmentLines.csv")}
-    placed = {p["ID"]: p["PlacedDate"][:10] for p in t.csv("purchaseOrders.csv")}
-    supplier = shipments[ship]["SupplierId"]
-    site = shipments[ship]["DestinationId"]
-    lead = sorted((date.fromisoformat(s["DeliveryDate"][:10]) - date.fromisoformat(placed[order_of[s["ID"]]])).days
-                  for s in shipments.values() if s["SupplierId"] == supplier and s["DeliveryDate"]
-                  and s["DeliveryDate"][:10] <= t.as_of and placed.get(order_of.get(s["ID"])))
-    usual = lead[(len(lead) + 1) // 2 - 1]
+    want, lead, usual = price(t, g, r)
+    site = next(s["DestinationId"] for s in t.csv("supplyShipments.csv") if s["ID"] == ship)
     cutoff = "{} 00:00:00".format(date.fromisoformat(t.as_of) + timedelta(days=g.MIN_DAYS))
     cannot_ship = defaultdict(float)
     for p in t.csv("productInventory.csv"):
         if p["LocationId"] == site and float(p["Quantity"]) > 0 and p["ExpirationDate"] < cutoff:
             cannot_ship[p["ProductId"]] += float(p["Quantity"])
-    want = {"paper": r["paper"], "usable": r["usable"], "floor": r["floor"],
-            "otherOnTheWay": sorted((o["quantity"], o["supplier"], "today" if o["status"] == "inWindow" else o["daysMissed"])
-                                    for o in r["otherOnTheWay"]),
-            "replacementNotBefore": str(date.fromisoformat(t.as_of) + timedelta(days=usual)),
-            "lotsNext": "lots/next will not ship a lot with less than {} days".format(g.MIN_DAYS),
-            "expiringIfTaken": r["expiringIfTaken"]}
 
     def cost(auth=SAM):
         status, d = t.call(path + item, auth=auth)
