@@ -8,9 +8,9 @@
   "questions": "The supplier of a truck that missed its window is asked at 17:00 of the day the window closed (its last day, plus the 8 hours of the on-time rule); silent for more than 24 hours, the question goes to Sam. The answers: data/gate/recorded-answers.json."
  },
  "zones": {
-  "DOOR": "by the door, draughty",
-  "DRY": "the dry room",
-  "MAIN": "the main floor"
+  "dock": "by the door, draughty",
+  "dry": "the dry room",
+  "main": "the main floor"
  },
  "dampHours": {
   "source": "data/weather/open-meteo-sample.json, its first day on asOf (sample forecast), relative humidity 90% or more",
@@ -2214,7 +2214,7 @@
      "quantity": 430,
      "lotNumber": "LOT-20261211-a4d7b9fc-10",
      "labelDate": "2026-12-28",
-     "zone": "DRY"
+     "zone": "dry"
     },
     {
      "lineNumber": 20,
@@ -2223,7 +2223,7 @@
      "quantity": 220,
      "lotNumber": "LOT-20261211-a4d7b9fc-20",
      "labelDate": "2027-01-18",
-     "zone": "MAIN"
+     "zone": "main"
     }
    ]
   },
@@ -2240,7 +2240,7 @@
      "quantity": 310,
      "lotNumber": "LOT-20261211-cbe56f78-10",
      "labelDate": "2027-01-23",
-     "zone": "MAIN"
+     "zone": "main"
     },
     {
      "lineNumber": 20,
@@ -2249,7 +2249,7 @@
      "quantity": 210,
      "lotNumber": "LOT-20261211-cbe56f78-20",
      "labelDate": "2028-12-05",
-     "zone": "DRY"
+     "zone": "dry"
     },
     {
      "lineNumber": 30,
@@ -2258,7 +2258,7 @@
      "quantity": 260,
      "lotNumber": "LOT-20261211-cbe56f78-30",
      "labelDate": "2027-01-19",
-     "zone": "DRY"
+     "zone": "dry"
     }
    ]
   },
@@ -2275,7 +2275,7 @@
      "quantity": 160,
      "lotNumber": "LOT-20261211-5b1c8fb2-10",
      "labelDate": "2027-01-19",
-     "zone": "DRY"
+     "zone": "dry"
     }
    ]
   },
@@ -2292,7 +2292,7 @@
      "quantity": 80,
      "lotNumber": "LOT-20261211-7ccb5465-10",
      "labelDate": "2027-01-29",
-     "zone": "MAIN"
+     "zone": "main"
     },
     {
      "lineNumber": 20,
@@ -2301,7 +2301,7 @@
      "quantity": 110,
      "lotNumber": "LOT-20261211-7ccb5465-20",
      "labelDate": "2027-01-27",
-     "zone": "DOOR",
+     "zone": "dock",
      "scenario": true
     },
     {
@@ -2311,7 +2311,7 @@
      "quantity": 280,
      "lotNumber": "LOT-20261211-7ccb5465-30",
      "labelDate": "2027-01-30",
-     "zone": "MAIN"
+     "zone": "main"
     }
    ]
   },
@@ -2328,7 +2328,7 @@
      "quantity": 420,
      "lotNumber": "LOT-20261211-88afe7d8-10",
      "labelDate": "2027-01-30",
-     "zone": "MAIN"
+     "zone": "main"
     },
     {
      "lineNumber": 20,
@@ -2337,7 +2337,7 @@
      "quantity": 190,
      "lotNumber": "LOT-20261211-88afe7d8-20",
      "labelDate": "2027-01-18",
-     "zone": "MAIN"
+     "zone": "main"
     },
     {
      "lineNumber": 30,
@@ -2346,7 +2346,7 @@
      "quantity": 330,
      "lotNumber": "LOT-20261211-88afe7d8-30",
      "labelDate": "2027-01-27",
-     "zone": "DRY"
+     "zone": "dry"
     }
    ]
   }
@@ -2358,8 +2358,8 @@
    "lotNumber": "LOT-20261211-7ccb5465-20",
    "item": "PART002",
    "name": "Peppermint Bark (8 oz)",
-   "from": "DOOR",
-   "to": "DRY",
+   "from": "dock",
+   "to": "dry",
    "scenario": true
   }
  ]

@@ -43,7 +43,7 @@ SCENARIO_LINE = ("a4d7b9fc", "PART001", 17)  # the one short label: truck, item,
 FIRST_HOURS = {"a4d7b9fc": time(9, 20), "cbe56f78": time(9, 40)}  # arrival hours of two trucks, by id prefix
 LATER_FROM, LATER_STEP = time(10, 20), 20  # the other trucks of the day: from 10:20, every 20 minutes
 MOVE_AFTER = 20  # minutes from the lot put by the door to its move scan
-ZONES = {"DOOR": "by the door, draughty", "DRY": "the dry room", "MAIN": "the main floor"}
+ZONES = {"dock": "by the door, draughty", "dry": "the dry room", "main": "the main floor"}
 LABEL_RULE = ("label date = promised day + the longest shelf life left among the lots of that item in stock on asOf "
               "(whole days; lots of productInventory.csv with a quantity above 0). One scenario line has a short "
               "label: Candy Canes on a4d7b9fc, 17 days.")
@@ -160,12 +160,12 @@ def recorded_day(numbers, folder, forecast=FORECAST):
             lot = {"lineNumber": l["lineNumber"], "item": l["item"], "name": l["name"], "quantity": l["quantity"],
                    "lotNumber": "LOT-{:%Y%m%d}-{}-{}".format(today, x["shipmentId"][:8], l["lineNumber"]),
                    "labelDate": l["labelDate"],
-                   "zone": "DRY" if category[l["item"]] in g.SOFT_CATEGORIES else "MAIN"}
+                   "zone": "dry" if category[l["item"]] in g.SOFT_CATEGORIES else "main"}
             if not moves and category[l["item"]] == "Candy" and at.strftime("%H:00") in damp:
-                lot["zone"], lot["scenario"] = "DOOR", True
+                lot["zone"], lot["scenario"] = "dock", True
                 moves.append({"at": (at + timedelta(minutes=MOVE_AFTER)).strftime("%Y-%m-%d %H:%M:%S"),
                               "shipmentId": x["shipmentId"], "lotNumber": lot["lotNumber"], "item": l["item"],
-                              "name": l["name"], "from": "DOOR", "to": "DRY", "scenario": True})
+                              "name": l["name"], "from": "dock", "to": "dry", "scenario": True})
             lots.append(lot)
         arrivals.append({"shipmentId": x["shipmentId"], "supplierId": x["supplierId"], "supplier": x["supplier"],
                          "at": at.strftime("%Y-%m-%d %H:%M:%S"), "lines": lots})

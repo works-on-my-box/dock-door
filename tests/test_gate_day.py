@@ -110,16 +110,16 @@ def check_day(t, day, folder, as_of, status, snapshot):
             if h[:10] == hourly["time"][0][:10] and rh is not None and rh >= 90]
     t.check("day: damp hours = the first day of the sample forecast at 90% or more", damp, day["dampHours"]["hours"])
     soft = lambda item: products[item]["Category"] in ("Cookies", "Candy")
-    door = [(a, l) for a, l in lots if l["zone"] == "DOOR"]
+    door = [(a, l) for a, l in lots if l["zone"] == "dock"]
     # the first candy lot of the day that arrives in a damp hour (on the snapshot: Peppermint Bark of 7ccb5465)
     want = [(a, l) for a, l in sorted(lots, key=lambda x: (x[0]["at"], x[0]["shipmentId"], x[1]["lineNumber"]))
             if products[l["item"]]["Category"] == "Candy" and ts(a["at"]).strftime("%H:00") in damp][:1]
     t.check("day: soft goods in the dry room, the rest on the main floor, but for the lot by the door",
-            [("DRY" if soft(l["item"]) else "MAIN") for a, l in lots if l["zone"] != "DOOR"] + [len(want)],
-            [l["zone"] for a, l in lots if l["zone"] != "DOOR"] + [len(door)])
+            [("dry" if soft(l["item"]) else "main") for a, l in lots if l["zone"] != "dock"] + [len(want)],
+            [l["zone"] for a, l in lots if l["zone"] != "dock"] + [len(door)])
     t.check("day: the lot by the door is the first candy lot in a damp hour, scenario, moved to the dry room 20 min later",
-            [(l["lotNumber"], True, (ts(a["at"]) + timedelta(minutes=20)).isoformat(" "), l["lotNumber"], "DOOR",
-              "DRY", True) for a, l in want] + [len(want)],
+            [(l["lotNumber"], True, (ts(a["at"]) + timedelta(minutes=20)).isoformat(" "), l["lotNumber"], "dock",
+              "dry", True) for a, l in want] + [len(want)],
             [(l["lotNumber"], l.get("scenario"), m["at"], m["lotNumber"], m["from"], m["to"], m.get("scenario"))
              for (a, l), m in zip(door, day["moves"])] + [len(day["moves"])])
     flags = sum(1 for x in day["notices"] for l in x["lines"] if "scenario" in l) + \
