@@ -10,11 +10,12 @@
 # SEAT_KEY is the key of POST /api/dock-door/demo/seat, the gatekeeper's call that tells a seat its number; it lives
 # only in the environment of these containers. Other settings: DEMO_PORT (8080), VIDEO_URL (the link of the waiting
 # page), SEAT_MEM (1400m) and SEAT_CPUS (2) of each SCO, SEAT_AUTH (sam:dockdoor) and START_OVER_PATH
-# (/api/dock-door/demo/start-over) of the gatekeeper's start over, COOKIE_SECURE (1; 0 for plain http on this machine).
+# (/api/dock-door/demo/start-over) of the gatekeeper's start over, COOKIE_SECURE (1; 0 for plain http on this machine),
+# DEMO_FRONT_SUBNET (10.89.250.0/29) and DEMO_FRONT_IP (10.89.250.2) of the gatekeeper's own network.
 #
 # Only the gatekeeper has a port on the host, and only on 127.0.0.1: the HTTPS proxy in front of it runs on the host.
 # Each seat's network is internal: no way out of it and none to another seat; the gatekeeper is on every seat's network
-# and on its own. No container runs as root (the web gateway runs as www-data: gatekeeper/webgateway.Dockerfile), keeps
+# and on its own, and listens only on its own: a seat reaches no port of it. No container runs as root (the web gateway runs as www-data: gatekeeper/webgateway.Dockerfile), keeps
 # a capability or can gain privileges; none has the Docker socket, the host's network or a writable host folder. Each
 # has limits of memory (no swap), processes and CPU, and logs of 30 MB at most. The gatekeeper does not manage Docker:
 # recreating a seat from its image is the host's job.
@@ -88,17 +89,25 @@ services:
       HEARTBEAT_SECONDS: ${HEARTBEAT_SECONDS:-30}
       IDLE_SECONDS: ${IDLE_SECONDS:-120}
       LEASE_SECONDS: ${LEASE_SECONDS:-1200}
+      # it listens only on its address in its own network front: from a seat's network, where a visitor may run code,
+      # nothing of the gatekeeper answers (it calls the seats, a seat never calls it)
+      HOST: ${DEMO_FRONT_IP:-10.89.250.2}
     ports:
       - "127.0.0.1:${DEMO_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/_gk/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://${DEMO_FRONT_IP:-10.89.250.2}:8080/_gk/health"]
       interval: 30s
       timeout: 5s
     mem_limit: 128m
     memswap_limit: 128m
     pids_limit: 256
     cpus: 0.5
-    networks: [front, seat1, seat2, seat3, seat4]
+    networks:
+      front: {ipv4_address: "${DEMO_FRONT_IP:-10.89.250.2}"}
+      seat1: {}
+      seat2: {}
+      seat3: {}
+      seat4: {}
 
   seat1-sco:
     <<: *sco
@@ -164,8 +173,10 @@ services:
     networks: {seat4: {aliases: [webgateway]}}
 
 networks:
-  # the gatekeeper's own network: its port on the host
-  front: {}
+  # the gatekeeper's own network: its port on the host; a fixed subnet, so the gatekeeper has a fixed address to listen on
+  front:
+    ipam:
+      config: [{subnet: "${DEMO_FRONT_SUBNET:-10.89.250.0/29}"}]
   seat1: {internal: true}
   seat2: {internal: true}
   seat3: {internal: true}

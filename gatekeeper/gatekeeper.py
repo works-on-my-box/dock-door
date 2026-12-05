@@ -19,6 +19,9 @@ How a seat is held:
   refreshes by itself; the line is first come, first served, and a place nobody refreshes for three refreshes is dropped.
 - When the gatekeeper starts, every seat is started over before it is given; a seat that does not answer or whose start
   over fails is tried again every RETRY_SECONDS. The gatekeeper does not manage Docker.
+- SIGUSR1 (docker kill -s USR1): every free seat is started over again before it is given - what the host sends after
+  it recreated a seat from its image, so a seat still starting is not given; held seats keep their visitors.
+- GET /_gk/health: the number of seats in each state, and the state of each seat (states, seat 1 first).
 
 Standard library only. Settings, from the environment:
   SEATS              the seats: base addresses separated by commas, or a number N for the seats of
@@ -147,6 +150,7 @@ class Gate:
         self.seats = [Seat(i + 1, url) for i, url in enumerate(urls)]
         self.line = {}  # ticket -> [order, last seen]
         self.order = 0
+        self.recheck = False  # set by SIGUSR1: the free seats are started over again
 
     def _held(self, raw):
         """(Under the lock.) The seat the cookie holds now, else None: a forged, old or released cookie holds nothing."""
@@ -220,6 +224,7 @@ class Gate:
             out = {"seats": len(self.seats), "waiting": len(self.line)}
             for state in ("ready", "leased", "resetting", "down"):
                 out[state] = sum(1 for s in self.seats if s.state == state)
+            out["states"] = [s.state for s in self.seats]
             return out
 
     def tick(self):
@@ -227,6 +232,12 @@ class Gate:
         now = time.time()
         start = []
         with self.lock:
+            if self.recheck:
+                self.recheck = False
+                free = [s for s in self.seats if s.state == "ready"]
+                for s in free:
+                    s.state, s.retry_at = "down", 0.0
+                log("SIGUSR1: free seats {} to be started over again".format(", ".join(str(s.n) for s in free) or "none"))
             for s in self.seats:
                 why = None
                 if s.state == "leased" and now - s.last_signal > IDLE:
@@ -520,6 +531,7 @@ def main():
     if not 1 <= len(SEATS) <= 4:
         sys.exit("SEATS: one to four seat addresses, separated by commas")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGUSR1, lambda *_: setattr(GATE, "recheck", True))
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     log("listening on {}:{}, {} seats: {}".format(HOST, server.server_address[1], len(SEATS), ", ".join(SEATS)))
