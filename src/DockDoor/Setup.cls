@@ -26,9 +26,86 @@ ClassMethod Run(root As %String = "/opt/dock-door") As %Status
     do ..CreatePageApp(root_"/src/web/")
     do ..DemoLogin($system.Util.GetEnviron("DEMO_LOGIN") '= "0", ..#SAMPASSWORD)
     do ..CreateBIApp()
+    do ..CreateSupplierApp()
     do ..Weather(root_"/data/weather/open-meteo-sample.json")
     do ..AddHumidityService()
+    do ..Suppliers(root_"/data/gate")
+    do ..AddSupplierProcess()
     quit $$$OK
+}
+
+/// The suppliers' page tokens of <var>dir</var>/suppliers.json (^DockDoor("token", token) = supplier uid) and the
+/// recorded answers of the day, <var>dir</var>/recorded-answers.json (DockDoor.Day). The recorded day begins when the
+/// container runs (DockDoor.Supplier.Timer), not in the image.
+ClassMethod Suppliers(dir As %String)
+{
+    kill ^DockDoor("token"), ^DockDoor("supplier"), ^DockDoor("clock"), ^DockDoor("played")
+    set n = 0, iter = {}.%FromJSONFile(dir_"/suppliers.json").suppliers.%GetIterator()
+    while iter.%GetNext(, .s) {
+        set ^DockDoor("token", s.token) = s.id, ^DockDoor("supplier", s.id, "token") = s.token, n = n + 1
+    }
+    write "Supplier pages: ", n, " tokens; recorded answers: ", ##class(DockDoor.Day).LoadFile(dir_"/recorded-answers.json"), !
+}
+
+/// Web application of the supplier page API: /api/dock-door/supplier, no login (DockDoor.Supplier.Rest: the token in
+/// the address opens one supplier's trucks). Inside it every request has the application role DockDoorSupplier
+/// only: the SC database and SQL SELECT on the tables of the supplier page and of the on-time KPI; no SCO REST API.
+ClassMethod CreateSupplierApp()
+{
+    new $namespace
+    set $namespace = "%SYS"
+    set role = "DockDoorSupplier"
+    if ##class(Security.Roles).Exists(role) do ##class(Security.Roles).Delete(role)
+    set sc = ##class(Security.Roles).Create(role, "Application role of /api/dock-door/supplier: a supplier's page and answer", "%DB_SC:RW,%DB_IRISTEMP:RW")
+    write "Role ", role, ": ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
+    set name = "/api/dock-door/supplier"
+    if ##class(Security.Applications).Exists(name) do ##class(Security.Applications).Delete(name)
+    set props("NameSpace") = "SC"
+    set props("DispatchClass") = "DockDoor.Supplier.Rest"
+    set props("AutheEnabled") = 64
+    set props("MatchRoles") = ":"_role
+    set props("Enabled") = 1
+    set props("Description") = "Dock Door: the supplier page API, no login; the token in the address is the supplier"
+    set sc = ##class(Security.Applications).Create(name, .props)
+    write "Web application ", name, ": ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
+    set $namespace = "SC"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.SupplyShipment, SC_Data.SupplyShipmentLine, SC_Data.Product, SC_Data.Supplier, SC_Data.Issue,"
+        _" SC_Data.SupplierAnswer, SC_Data.LineNotice, SC_Core_Analytics_KPI.KpiDefinition, SC_Core_Analytics_KPI.DeepseeKpiSpec, SC_Core_Analytics_KPI.KpiDimension TO "_role)
+    write "SQL SELECT for ", role, ": ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
+}
+
+/// Adds the supplier process to the SCO production: the issue analysis process of the KPI MissedWindows
+/// (DockDoor.Supplier.AskProcess), the operation it waits in (DockDoor.Supplier.Wait), the service answers come in
+/// through (DockDoor.Supplier.Service, no adapter) and its timer (DockDoor.Supplier.Timer, every minute).
+ClassMethod AddSupplierProcess(timerInterval As %Integer = 60)
+{
+    set names = $lb("DockDoor.Supplier.AskProcess", "DockDoor.Supplier.Wait", "DockDoor.Supplier.Service", "DockDoor.Supplier.Timer")
+    set prod = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction")
+    for i = prod.Items.Count():-1:1 {
+        set item = prod.Items.GetAt(i)
+        if $listfind(names, item.Name) do prod.Items.RemoveAt(i) continue
+        // SCO takes queued issue analyses every second instead of every 30 seconds: the process asks at once
+        if item.Name = "Queue Issue Analysis" {
+            for j = 1:1:item.Settings.Count() {
+                if item.Settings.GetAt(j).Name = "CallInterval" set item.Settings.GetAt(j).Value = 1
+            }
+        }
+    }
+    for i = 1:1:$listlength(names) {
+        set name = $list(names, i)
+        set item = ##class(Ens.Config.Item).%New()
+        set item.Name = name, item.ClassName = name, item.Enabled = 1, item.PoolSize = $select(name = "DockDoor.Supplier.Service": 0, 1: 1)
+        if name = "DockDoor.Supplier.Timer" {
+            set setting = ##class(Ens.Config.Setting).%New()
+            set setting.Name = "CallInterval", setting.Value = timerInterval, setting.Target = "Adapter"
+            do item.Settings.Insert(setting)
+        }
+        do prod.Items.Insert(item)
+    }
+    set sc = prod.%Save()
+    if $$$ISOK(sc) set sc = prod.SaveToClass()
+    if $$$ISOK(sc) set sc = ##class(Ens.Director).UpdateProduction()
+    write "Production hosts of the supplier process: ", $select($$$ISOK(sc): "added", 1: $system.Status.GetErrorText(sc)), !
 }
 
 /// Sets Sam's password to the environment variable SAM_PASSWORD on the running instance, and the page's
@@ -72,8 +149,9 @@ ClassMethod CreateSam(password As %String)
     set sc = ##class(Security.Users).Create("sam", "DockDoorSam", password, "Sam, warehouse manager", "SC", "", "", 0, 1)
     write "User sam: ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
     set $namespace = "SC"
-    // the tables of the dashboard KPIs and of the next-expiring lot
+    // the tables of the dashboard KPIs, of the next-expiring lot and of the trucks that missed their window
     set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Data.Product, SC_Data.ProductInventory, SC_Data.Issue,"
+        _" SC_Data.SupplyShipment, SC_Data.SupplyShipmentLine, SC_Data.SupplierAnswer,"
         _" SC_Core_Analytics_KPI.KpiDefinition, SC_Core_Analytics_KPI.DeepseeKpiSpec, SC_Core_Analytics_KPI.KpiDimension TO DockDoorSam")
     write "SQL SELECT for DockDoorSam: ", $select(rs.%SQLCODE = 0: "granted", 1: rs.%Message), !
 }

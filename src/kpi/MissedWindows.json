@@ -1,0 +1,22 @@
+{
+  "name": "MissedWindows",
+  "label": "Trucks that missed their window",
+  "description": "Supply shipments in transit past their delivery window: the promised date plus the usual delay of the supplier",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 10,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "analysisService": "DockDoor.Supplier.AskProcess",
+  "deepseeKpiSpec": {
+    "cube": "MissedWindowCube",
+    "kpiMeasure": "Trucks",
+    "valueType": "raw",
+    "kpiConditions": ["[window].[H1].[state].&[Missed]"],
+    "kpiDimensions": [
+      { "name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]" }
+    ]
+  }
+}

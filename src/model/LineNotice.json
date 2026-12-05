@@ -1,0 +1,12 @@
+{
+  "objectName": "LineNotice",
+  "description": "The expiration date a supplier gave for one line of a supply shipment before the truck arrives (advance ship notice), with the date it replaced",
+  "attributes": [
+    { "name": "supplyShipmentId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment" },
+    { "name": "supplyShipmentLineId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment line" },
+    { "name": "productId", "dataType": "String", "required": 0, "description": "Item of the line" },
+    { "name": "expirationDate", "dataType": "DateTime", "required": 1, "description": "Expiration date of the lot on this line, given by the supplier, at 00 00 like the expiration dates of SCO inventory" },
+    { "name": "previousExpirationDate", "dataType": "DateTime", "required": 0, "description": "The date this notice replaced, empty for the first notice" },
+    { "name": "answerId", "dataType": "String", "required": 0, "description": "uid of the SupplierAnswer that gave the date" }
+  ]
+}

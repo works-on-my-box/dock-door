@@ -9,6 +9,12 @@
 /// are skipped and counted; of the rest the earliest expiration wins, equal ones by the smaller lot id.
 /// <var>asOf</var> defaults to the app's asOf (DockDoor.AsOf: Friday 2026-12-11, the contest snapshot). Errors: 400 bad
 /// or missing parameter, 404 with reason unknownItem or noLotToShip, 401 without a login.
+/// GET /door/missing — the trucks that missed their delivery window on the warehouse clock, each with its SCO issue
+/// (asked, silent for how long, with Sam) and the link of its supplier's page; and the answers suppliers gave.
+/// GET /day — the warehouse clock and the recorded day. Needing the resource DockDoor_Run (not Sam's):
+/// POST /day/clock?to=2026-12-11T09:30 — the clock forward, playing the recorded events up to that time;
+/// POST /day/start-over — the day from 07:00 again; POST /day/recorded — new recorded answers (a JSON array), then
+/// the day from 07:00 again.
 Class DockDoor.Api.Rest Extends %CSP.REST
 {
 
@@ -24,6 +30,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lots/next" Method="GET" Call="NextLot"/>
 <Route Url="/humidity/run" Method="POST" Call="RunHumidity"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
+<Route Url="/door/missing" Method="GET" Call="Missing"/>
+<Route Url="/day" Method="GET" Call="DayNow"/>
+<Route Url="/day/clock" Method="POST" Call="DayClock"/>
+<Route Url="/day/start-over" Method="POST" Call="DayStartOver"/>
+<Route Url="/day/recorded" Method="POST" Call="DayRecorded"/>
 </Routes>
 }
 
@@ -172,6 +183,112 @@ ClassMethod Dashboard() As %Status
     quit ..Reply(200, out)
 }
 
+/// GET /door/missing — the trucks in transit that missed their window on the warehouse clock, with their SCO issues,
+/// and the answers of suppliers.
+ClassMethod Missing() As %Status
+{
+    set w = "DockDoor.Supplier.Window", now = ##class(DockDoor.Day).Now(), today = $piece(now, " ")
+    set out = {"now": (now), "missing": [], "answered": []}
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, %ODBCOUT(committedTimeOfArrival) AS committed, %ODBCOUT(estimatedTimeOfArrival) AS eta"
+        _" FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NULL ORDER BY committedTimeOfArrival, supplierId, uid")
+    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    while rs.%Next() {
+        continue:($classmethod(w, "State", rs.uid, rs.supplierId, rs.committed) '= "Missed")
+        set end = $classmethod(w, "End", rs.uid, rs.supplierId, rs.committed)
+        set truck = {"shipmentId": (rs.uid), "supplierId": (rs.supplierId), "supplier": ($classmethod(w, "SupplierName", rs.supplierId)),
+            "promised": ($classmethod(w, "Promise", rs.uid, rs.committed)), "windowEnd": (end), "daysMissed": ($zdateh(today, 3) - $zdateh(end, 3)),
+            "eta": (rs.eta), "lines": (..Lines(rs.uid)), "issue": (..DoorIssue(rs.uid, now)), "supplierPage": (..SupplierPage(rs.supplierId))}
+        do out.missing.%Push(truck)
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.uid, a.supplyShipmentId, a.supplierId, a.answeredBy, %ODBCOUT(a.answeredAt) AS answeredAt,"
+        _" %ODBCOUT(a.previousEta) AS previousEta, %ODBCOUT(a.newEta) AS newEta, a.lineDates, a.source, a.issueId FROM SC_Data.SupplierAnswer a ORDER BY a.answeredAt, a.ID")
+    if rs.%SQLCODE < 0 quit ..Reply(500, {"error": (rs.%Message)})
+    while rs.%Next() {
+        set answer = {"answerId": (rs.uid), "shipmentId": (rs.supplyShipmentId), "supplierId": (rs.supplierId), "answeredBy": (rs.answeredBy),
+            "answeredAt": (rs.answeredAt), "previousEta": (rs.previousEta), "newEta": (rs.newEta), "lineDates": (+rs.lineDates), "source": (rs.source)}
+        if rs.issueId '= "" set answer.issue = ..DoorIssue(rs.supplyShipmentId, now)
+        do out.answered.%Push(answer)
+    }
+    set out.counts = {"missing": (out.missing.%Size()), "answered": (out.answered.%Size())}
+    quit ..Reply(200, out)
+}
+
+/// The lines of a supply shipment: line, item, name, quantity.
+ClassMethod Lines(ship As %String) As %DynamicArray [ Private ]
+{
+    set lines = []
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT l.uid, l.productId, %EXACT(p.name) AS name, l.quantityShipped, l.unitOfMeasure FROM SC_Data.SupplyShipmentLine l"
+        _" LEFT JOIN SC_Data.Product p ON p.uid = l.productId WHERE l.supplyShipmentId = ? ORDER BY l.lineNumber", ship)
+    while rs.%Next() { do lines.%Push({"lineId": (rs.uid), "item": (rs.productId), "name": (rs.name), "quantity": (+rs.quantityShipped), "uom": (rs.unitOfMeasure)}) }
+    quit lines
+}
+
+/// The latest SupplierOwesDate issue of a truck as the door shows it: SCO status, asked, due, silent hours, with Sam.
+ClassMethod DoorIssue(ship As %String, now As %String) As %DynamicObject [ Private ]
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid, status, severity, description, issueData, resolutionUser, resolutionNote, %ODBCOUT(closeTime) AS closeTime"
+        _" FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND impactedObjectId = ? ORDER BY ID DESC", ##class(DockDoor.Supplier.Window).#KPI, ship)
+    quit:'rs.%Next() ""
+    set data = {}
+    try { set data = {}.%FromJSON(rs.issueData) } catch {}
+    set issue = {"uid": (rs.uid), "status": (rs.status), "severity": (rs.severity), "description": (rs.description),
+        "askedAt": (data.askedAt), "answerDue": (data.answerDue), "withSam": (data.owner = "sam")}
+    if (data.askedAt '= "") && ($zconvert(rs.status, "L") '= "closed") set issue.silentHours = ##class(DockDoor.Day).Hours(data.askedAt, now) \ 1
+    if $zconvert(rs.status, "L") = "closed" set issue.closedBy = rs.resolutionUser, issue.closeTime = rs.closeTime, issue.note = rs.resolutionNote
+    quit issue
+}
+
+/// The address of a supplier's page (the token from DockDoor.Setup.Suppliers).
+ClassMethod SupplierPage(supplierId As %String) As %String [ Private ]
+{
+    set token = $get(^DockDoor("supplier", supplierId, "token"))
+    quit $select(token '= "": "/dock-door/supplier.html?t="_token, 1: "")
+}
+
+/// GET /day — the warehouse clock and the recorded day.
+ClassMethod DayNow() As %Status
+{
+    set recorded = 0, played = 0, t = ""
+    for { set t = $order(^DockDoor("recorded", t)) quit:t=""  set n = "" for { set n = $order(^DockDoor("recorded", t, n)) quit:n=""  set recorded = recorded + 1, played = played + ''$data(^DockDoor("played", t, n)) } }
+    quit ..Reply(200, {"now": (##class(DockDoor.Day).Now()), "live": (''$get(^DockDoor("clock", "live"))), "started": (''$data(^DockDoor("clock"))),
+        "recordedEvents": (recorded), "played": (played), "waitingIssues": (..Count("waiting"))})
+}
+
+ClassMethod Count(node As %String) As %Integer [ Private ]
+{
+    set n = 0, k = ""
+    for { set k = $order(^DockDoor(node, k)) quit:k=""  set n = n + 1 }
+    quit n
+}
+
+/// POST /day/clock?to=... — the warehouse clock forward (DockDoor.Day.Advance).
+ClassMethod DayClock() As %Status
+{
+    if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Moving the warehouse clock needs the resource DockDoor_Run"})
+    set out = ##class(DockDoor.Day).Advance($get(%request.Data("to", 1)))
+    quit ..Reply($select(out.error '= "": 400, 1: 200), out)
+}
+
+/// POST /day/start-over — the day from 07:00 again (DockDoor.Day.Start).
+ClassMethod DayStartOver() As %Status
+{
+    if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Starting the day over needs the resource DockDoor_Run"})
+    set out = ##class(DockDoor.Day).Start()
+    quit ..Reply($select(out.error '= "": 400, 1: 200), out)
+}
+
+/// POST /day/recorded — replaces the recorded answers with the JSON array of the body, then the day from 07:00 again.
+ClassMethod DayRecorded() As %Status
+{
+    if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Changing the recorded day needs the resource DockDoor_Run"})
+    try { set body = {}.%FromJSON(%request.Content) } catch { set body = "" }
+    if '$isobject(body) || 'body.%IsA("%DynamicArray") quit ..Reply(400, {"reason": "badRequest", "error": "the body is a JSON array of answers: shipmentId, answeredAt, newDate"})
+    set n = ##class(DockDoor.Day).Record(body)
+    set out = ##class(DockDoor.Day).Start()
+    set out.recorded = n
+    quit ..Reply($select(out.error '= "": 400, 1: 200), out)
+}
+
 /// Exact percentage of a percentage KPI value (SCO rounds its "value" up): 100 * rawValue / baseValue.
 ClassMethod Pct(v As %DynamicObject) As %Numeric [ Private ]
 {
@@ -191,7 +308,7 @@ ClassMethod PctList(values As %DynamicArray) As %DynamicArray [ Private ]
 
 ClassMethod Reply(code As %Integer, body As %DynamicObject) As %Status
 {
-    set %response.Status = $case(code, 200: "200 OK", 400: "400 Bad Request", 403: "403 Forbidden", 404: "404 Not Found", : "500 Internal Server Error")
+    set %response.Status = $case(code, 200: "200 OK", 400: "400 Bad Request", 403: "403 Forbidden", 404: "404 Not Found", 409: "409 Conflict", 429: "429 Too Many Requests", 503: "503 Service Unavailable", : "500 Internal Server Error")
     write body.%ToJSON()
     quit $$$OK
 }

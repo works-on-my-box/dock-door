@@ -1,0 +1,15 @@
+{
+  "objectName": "SupplierAnswer",
+  "description": "A new date from a supplier for a supply shipment that missed its delivery window, given on the supplier page; the SupplierOwesDate issue of the shipment closes with it",
+  "attributes": [
+    { "name": "supplyShipmentId", "dataType": "String", "required": 1, "description": "uid of the SCO supply shipment" },
+    { "name": "supplierId", "dataType": "String", "required": 1, "description": "uid of the SCO supplier who answered" },
+    { "name": "answeredBy", "dataType": "String", "required": 1, "description": "Who answered, the supplier name" },
+    { "name": "answeredAt", "dataType": "DateTime", "required": 1, "description": "When the answer came, warehouse time" },
+    { "name": "previousEta", "dataType": "DateTime", "required": 0, "description": "Estimated time of arrival of the shipment before the answer" },
+    { "name": "newEta", "dataType": "DateTime", "required": 1, "description": "The new date, written into the estimated and updated time of arrival of the shipment" },
+    { "name": "lineDates", "dataType": "Integer", "required": 0, "description": "Lines of the shipment the answer gave an expiration date for (LineNotice)" },
+    { "name": "issueId", "dataType": "String", "required": 0, "description": "uid of the SCO issue the answer closed" },
+    { "name": "source", "dataType": "String", "required": 1, "description": "supplier page (a live answer) or recorded (an answer of the recorded day)" }
+  ]
+}

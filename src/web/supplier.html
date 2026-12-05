@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock Door - supplier page</title>
+<!-- The supplier page: HTML, CSS and JS files only, no data and no script in this file. The link carries the
+     supplier's token (?t=...); the page reads and answers /api/dock-door/supplier/<token> without a login.
+     Every value from the API goes into the page as text. -->
+<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="supplier.css">
+<script src="supplier.js" defer></script>
+</head><body>
+<header class="top">
+  <div class="brand"><h1>Dock Door</h1><span class="where">CrunchCo Distribution Center - supplier page</span></div>
+  <div class="day" id="who"></div>
+</header>
+<p class="warn" id="error" hidden></p>
+<main id="page" hidden>
+  <section class="tiles" id="score"></section>
+  <p class="note" id="rules"></p>
+  <section id="trucks"></section>
+</main>
+</body></html>
