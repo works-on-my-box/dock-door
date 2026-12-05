@@ -33,6 +33,8 @@ Method OnCheck(request As DockDoor.Supplier.CheckRequest, Output response As Ens
     if request.refresh do ##class(DockDoor.Supplier.Window).Refresh()
     if request.start && 'request.refresh do ##class(DockDoor.Supplier.Window).StartAnalyses()
     do ..Release()
+    // the timer of the production on the wall clock: soft goods by the door in damp air too (DockDoor.Gate.Damp)
+    if request.reason = "timer" do ##class(DockDoor.Gate.Damp).Check()
     quit $$$OK
 }
 

@@ -133,13 +133,16 @@ ClassMethod Outcome(uid As %String, due As %String = "") As %List
         }
         quit $select(arrived '= "": $lb("arrived", "", "Closed by arrival "_arrived), 1: $lb("closed"))
     }
-    set by = "", at = "", eta = "", was = "", source = "", reason = ""
-    &sql(SELECT TOP 1 answeredBy, %ODBCOUT(answeredAt), %ODBCOUT(newEta), %ODBCOUT(previousEta), source, reason
-         INTO :by, :at, :eta, :was, :source, :reason FROM SC_Data.SupplierAnswer WHERE issueId = :uid ORDER BY ID DESC)
+    set by = "", at = "", eta = "", source = "", reason = ""
+    &sql(SELECT TOP 1 answeredBy, %ODBCOUT(answeredAt), %ODBCOUT(newEta), source, reason
+         INTO :by, :at, :eta, :source, :reason FROM SC_Data.SupplierAnswer WHERE issueId = :uid ORDER BY ID DESC)
     if SQLCODE = 0 {
         set when = " ("_source_", "_..Day(at)_" "_$extract($piece(at, " ", 2), 1, 5)_")"
         quit:(reason = "refused line") $lb("answered", by, $extract("Replacement on "_..Day(eta)_" from "_by_when_" for the line turned back at the door", 1, 512))
-        quit $lb("answered", by, $extract("New date "_..Day(eta)_" from "_by_when_", was "_..Day(was), 1, 512))
+        // the date the truck was promised, as the question and the supplier's page give it (not the time of arrival
+        // the answer replaced, which SupplierAnswer keeps)
+        set promised = ..Data(##class(SC.Data.Issue).%OpenId(id, 0)).promised
+        quit $lb("answered", by, $extract("New date "_..Day(eta)_" from "_by_when_", promised "_..Day(promised), 1, 512))
     }
     if trigger '= ..#ORDERS {
         set arrived = ""

@@ -2,25 +2,33 @@
 dock door counted from the CSV files and data/gate/ without IRIS (tests/gate_numbers.py, tests/gate_day.py).
 
 1. The answer has exactly the fields of the page, in every block and every kind of what needs Sam.
-2. On the day of data/gate/day.json (the contest snapshot, 09:00): under the floor, the price of turning back the
-   short label, whom to call first and what each missing truck brings, the state of each question, what needs Sam,
-   overnight, due today with the supplier's on-time count (task 1), the scanner lane - each equal to the numbers of
-   tests/gate_day.py and tests/gate_numbers.py. The same at another hour of the clock (08:00).
+2. On the day of data/gate/day.json (the contest snapshot, 09:00, the recorded day begun again): under the floor, the
+   price of turning back the short label (all its fields, as tests/test_door_cost.py checks the price SCO counts for
+   the line), whom to call first and what each missing truck brings (the answered ones
+   last), the state of each question as SCO keeps it, what needs Sam, overnight, due today with the supplier's
+   on-time count (task 1), the scanner lane - each equal to the numbers of tests/gate_day.py and tests/gate_numbers.py
+   (the replacement not before: asOf plus the supplier's lead time from the CSV files).
+   The door shows the warehouse clock: another day or hour is 400.
 3. The air of the next 24 hours: the humidity readings of SCO (task 3), damp at 90% or more, and the open humidity
    issues of the dashboard.
 4. Sam's page has no input field but the sign-in form, and its scripts are ASCII; bad parameters 400; no login 401.
-5. The actions of the page (call first, Sam's order on a line, the scanner, start over) are endpoints of other steps:
-   asked with GET (nothing is done), a missing route gives a "note" line, not a failure, until the step builds it.
+5. The buttons of the page through the API, each read back from the page's answer and from SCO: "Call first" on the
+   first truck to call, "Refuse at the door" on the short label and "Take it" on another line, the supplier's answer
+   on the link of the first truck; then the recorded day begun again. The actions of other steps (the scanner, start
+   over) are asked with GET (nothing is done): a missing route gives a "note" line, not a failure, until the step
+   builds it.
 """
 import importlib.util
 import json
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE = os.path.join(ROOT, "data", "gate")
 API = "/api/dock-door/door/today"
+SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
+CATEGORY = "Supplier owes a date"
 
 FIELDS = {
     "top": {"asOf", "clock", "title", "subtitle", "underFloor", "needsSam", "overnight", "dueToday", "missing", "air",
@@ -34,16 +42,18 @@ FIELDS = {
     "covers": {"part", "stock", "floor", "qty", "closesGap", "after"},
     "supplier_silent": {"kind", "issueId", "supplier", "shipmentId", "silentHours", "actions"},
     "new_date_missed": {"kind", "issueId", "supplier", "shipmentId", "promised", "actions"},
-    "soft_goods_damp": {"kind", "issueId", "lotNumber", "part", "zone", "dampFrom"},
+    "soft_goods_damp": {"kind", "issueId", "lotNumber", "part", "zone", "dampFrom", "handedToSamAt"},
     "overnight": {"answered", "waiting", "handedToSam", "events"},
     "event": {"at", "source", "text"},
     "dueToday": {"shipmentId", "supplier", "onTime", "usualDelayDays", "window", "lines"},
-    "line": {"part", "qty", "softGoods", "underFloor", "notice", "samOrder"},
+    "line": {"part", "qty", "softGoods", "underFloor", "notice", "samOrder", "samOrderAt", "replacement"},
+    "replacement": {"issueId", "process", "supplierPage", "answer"},
     "missing": {"rank", "shipmentId", "supplier", "daysLate", "lines", "covers", "process", "issueId", "answer",
                 "supplierPage", "report"},
     "process": {"state", "askedAt", "answerDueBy", "handedToSamAt", "calledFirstAt"},
     "answer": {"newDate", "by", "at"},
-    "air": {"hours", "dampFrom", "rule", "issues"},
+    "air": {"hours", "dampFrom", "rule", "source", "issues"},
+    "lotIssue": {"issueId", "state", "openedAt", "moveDueBy", "handedToSamAt", "dampFrom"},
     "hour": {"at", "rh", "damp"},
     "links": {"tasks", "report", "startOver"},
     "demo": {"seat", "seats", "leaseEndsInSeconds"},
@@ -99,6 +109,7 @@ def check_fields(t, d):
         same("dueToday", x, "dueToday")
         for l in x["lines"]:
             same("dueToday.lines", l, "line")
+            same("dueToday.lines.replacement", l["replacement"], "replacement")
     for x in d["missing"]:
         same("missing", x, "missing")
         same("missing.covers", x["covers"], "covers")
@@ -110,8 +121,10 @@ def check_fields(t, d):
     for h in d["air"]["hours"]:
         same("air.hours", h, "hour")
     for s in d["scanner"]:
-        if set(s) not in ({"shipmentId", "action"}, {"lotNumber", "action"}):
+        if set(s) not in ({"shipmentId", "action"}, {"lotNumber", "part", "action", "issue"}):
             bad.append("scanner: {}".format(sorted(s)))
+        if s.get("issue") is not None:
+            same("scanner.issue", s["issue"], "lotIssue")
     same("links", d["links"], "links")
     same("demo", d["demo"], "demo")
     t.check("door today: exactly the fields of the page", [], bad[:5])
@@ -123,6 +136,9 @@ def expected(n, p, day, answers):
     trucks = {x["shipmentId"]: x for x in n["trucks"]}
     issues = {i["shipmentId"]: i for i in p["issues"]["list"]}
     answer = {a["shipmentId"]: a for a in answers["answers"]}
+    # Missing: the trucks without an answer first, then the answered ones, each part in the order to call them
+    calls = sorted(p["callFirst"], key=lambda m: issues[m["shipmentId"]]["state"] == "answered")
+    rank = {m["shipmentId"]: i + 1 for i, m in enumerate(calls)}
     out = {
         "underFloor": [(b["name"], b["usable"], b["lowerThreshold"], b["dueByAsOf"], b["dueByAsOfTrucks"]) for b in
                        sorted(n["belowThreshold"], key=lambda b: (b["usable"] / b["lowerThreshold"], b["item"]))],
@@ -131,8 +147,8 @@ def expected(n, p, day, answers):
                      r["floor"], sorted((o["quantity"], o["supplier"], "today" if o["status"] == "inWindow" else
                                          o["daysMissed"]) for o in r["otherOnTheWay"]), r["expiringIfTaken"])
                     for r in p["refusal"]],
-        "order": [m["shipmentId"] for m in p["callFirst"]],
-        "missing": {m["shipmentId"]: (m["rank"], m["supplier"], m["daysMissed"],
+        "order": [m["shipmentId"] for m in calls],
+        "missing": {m["shipmentId"]: (rank[m["shipmentId"]], m["supplier"], m["daysMissed"],
                                       None if not m["covers"] else
                                       (m["covers"]["name"], m["covers"]["usable"], m["covers"]["floor"],
                                        m["covers"]["quantity"], m["covers"]["closesGap"], m["covers"]["withThisTruck"]),
@@ -193,8 +209,10 @@ def got(d):
 NAMES = {
     "underFloor": "under the floor: part, usable stock, floor, units and trucks with the window open or missed",
     "refusal": "the short label: label date, days left, on paper, usable, floor, the others on the way, cannot ship if taken",
-    "order": "missing: the order to call them (the part furthest under its floor first; on a tie the truck that brings "
-             "it back above the floor, then the later)",
+    "price": "the short label: every field of its price (on paper, usable, floor, the others on the way, replacement not "
+             "before asOf + the supplier's lead time, lots/next, cannot ship if taken), as tests/test_door_cost.py",
+    "order": "missing: the trucks without an answer first, each part in the order to call them (the part furthest "
+             "under its floor first; on a tie the truck that brings it back above the floor, then the later)",
     "missing": "missing: rank, supplier, days late, what it brings against the floor, lines",
     "process": "missing: the state of each question, asked at, with Sam since, the new date",
     "callFirst": "needs Sam: call first, the trucks under the floor whose question waits, in that order",
@@ -207,6 +225,9 @@ NAMES = {
 
 def compare(t, d, n, p, day, answers, at):
     want, have = expected(n, p, day, answers), got(d)
+    cost = load("test_door_cost")
+    want["price"] = [cost.price(t, load("gate_numbers"), r)[0] for r in p["refusal"]]
+    have["price"] = [cost.facts(x["cost"]) for x in d["needsSam"] if x["kind"] == "short_life_notice"]
     for key in NAMES:
         name = "door today {}: {}".format(at, NAMES[key])
         if isinstance(want[key], dict):
@@ -252,12 +273,131 @@ def check_page(t):
     t.check("door page: the scripts are ASCII", [], bad)
 
 
+def wait(fn, timeout=30, step=0.2):
+    """fn() until it is true or the time is over; returns (value, seconds)."""
+    start = time.time()
+    while True:
+        v = fn()
+        if v or time.time() - start > timeout:
+            return v, time.time() - start
+        time.sleep(step)
+
+
+def settled(d):
+    """True once the supplier processes have caught up with the clock: every question asked (none still "opened"),
+    none silent past its due time and not yet handed to Sam, every answered one closed by its process."""
+    return all(m["issueId"] and m["process"]["state"] not in ("opened", "silent")
+               and (not m["answer"] or m["process"]["state"] == "answered") for m in d["missing"])
+
+
+def today_settled(t):
+    """The answer of the door once the processes have caught up (they do within seconds of the start of the day)."""
+    status, d = t.call(API)
+    return d if status == 200 and isinstance(d, dict) and settled(d) else None
+
+
+def row(d, sid):
+    return next((m for m in d["missing"] if m["shipmentId"] == sid), None)
+
+
+def shift(clock, as_of, hours):
+    return (datetime.fromisoformat(as_of + " " + clock) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M")
+
+
+def check_actions(t, d, p):
+    """5. The buttons of the page, each through its API call as Sam, then the page's answer and SCO itself."""
+    as_of, clock = d["asOf"], d["clock"]
+    now = as_of + "T" + clock
+    first = p["callFirst"][0]
+    sid = first["shipmentId"]
+
+    # Call first: the question of the first truck to call is asked again now, the answer due in two hours
+    start = time.time()
+    status, c = t.call("/api/dock-door/door/missing/" + sid + "/call-first", method="POST", auth=SAM)
+    status2, after = t.call(API, auth=SAM)
+    t.timing("door buttons: Call first -> the page's answer shows it", time.time() - start, 5)
+    m = row(after, sid) or {}
+    t.check("door buttons: Call first on {} ({}): called first by Sam {}, answer due by {}, then yours".format(
+            sid[:8], first["supplier"], clock, shift(clock, as_of, 2)[11:]),
+            (200, 200, "asked", now, shift(clock, as_of, 2), m.get("issueId")),
+            (status, status2, (m.get("process") or {}).get("state"), (m.get("process") or {}).get("calledFirstAt"),
+             (m.get("process") or {}).get("answerDueBy"), c.get("issue") if isinstance(c, dict) else c))
+    t.check("door buttons: after Call first that truck waits for Sam no more; the other trucks to call stay",
+            [x["shipmentId"] for x in d["needsSam"] if x["kind"] == "call_first" and x["shipmentId"] != sid],
+            [x["shipmentId"] for x in after["needsSam"] if x["kind"] == "call_first"])
+
+    # Refuse at the door on the short label, Take it on another line of the same truck
+    r = p["refusal"][0]
+    truck = next(x for x in after["dueToday"] if x["shipmentId"] == r["shipmentId"])
+    other = next(l["part"] for l in truck["lines"] if l["part"] != r["name"])
+    order = "/api/dock-door/door/line/" + r["shipmentId"] + "/order"
+    start = time.time()
+    status, o = t.call(order, method="POST", auth=SAM, body={"part": r["name"], "order": "refuse_at_door"})
+    status2, _ = t.call(order, method="POST", auth=SAM, body={"part": other, "order": "take"})
+    _, after = t.call(API, auth=SAM)
+    t.timing("door buttons: Refuse at the door -> the page's answer shows the order and the open issue", time.time() - start, 10)
+    lines = {l["part"]: l for x in after["dueToday"] if x["shipmentId"] == r["shipmentId"] for l in x["lines"]}
+    ref, take = lines.get(r["name"], {}), lines.get(other, {})
+    rep = ref.get("replacement") or {}
+    t.check("door buttons: Refuse at the door on {} {} ({}): the order in the line at {}, the question of the "
+            "replacement asked; Take it on {}: the order, no question".format(r["quantity"], r["name"], r["shipmentId"][:8],
+                                                                               clock, other),
+            (200, 200, "refuse_at_door", now, "asked", True, "take", now, None),
+            (status, status2, ref.get("samOrder"), ref.get("samOrderAt"), (rep.get("process") or {}).get("state"),
+             str(rep.get("supplierPage")).startswith("/dock-door/supplier/"), take.get("samOrder"), take.get("samOrderAt"),
+             take.get("replacement")))
+    t.check("door buttons: after Sam's order the short label waits for him no more", [],
+            [x["shipmentId"] for x in after["needsSam"] if x["kind"] == "short_life_notice"])
+    _, price = t.call("/api/dock-door/door/line/" + r["shipmentId"] + "/cost?part=" + r["item"], auth=SAM)
+    t.check("door buttons: the order in the line is the one of the price of the line (GET .../cost, DockDoor.Door.Cost)",
+            (ref.get("samOrder"), ref.get("samOrderAt")),
+            (price.get("samOrder"), price.get("samOrderAt")) if isinstance(price, dict) else price)
+    i = t.get("/api/SC/scdata/v1/issues/" + rep["issueId"]) if rep.get("issueId") else {}
+    t.check("door buttons: the issue of the refusal in SCO: {}, open, {}, the one of Sam's order".format(CATEGORY, r["supplier"]),
+            (CATEGORY, "open", r["supplier"], o.get("issue") if isinstance(o, dict) else o),
+            (i.get("issueCategory"), i.get("status"), json.loads(i.get("issueData") or "{}").get("supplier"), rep.get("issueId")))
+
+    # the supplier answers on the link of the first truck: the new date of the recorded day for it
+    new = first["covers"]["backAboveFloor"]["on"]
+    link = "/api/dock-door/supplier/" + str(m.get("supplierPage")).rsplit("/", 1)[-1]
+    start = time.time()
+    status, a = t.call(link + "/answer", auth=False, method="POST", body={"newDate": new})
+    after, _ = wait(lambda: (lambda x: x if x and (row(x, sid) or {}).get("process", {}).get("state") == "answered" else None)(
+        t.call(API, auth=SAM)[1]), timeout=20)
+    t.timing("door buttons: the supplier's answer -> the page's answer shows the issue closed", time.time() - start if after else None, 10)
+    m = row(after or {"missing": []}, sid) or {}
+    unanswered = [x["shipmentId"] for x in (after or {}).get("missing", []) if not x["answer"]]
+    t.check("door buttons: the answer {} on the link of {}: in Missing after the {} still unanswered, answered by {}, "
+            "{} back above the floor: {} of {}".format(new, sid[:8], len(unanswered), first["supplier"],
+                                                      first["covers"]["name"], first["covers"]["withThisTruck"], first["covers"]["floor"]),
+            (200, len(unanswered) + 1, {"newDate": new, "by": first["supplier"]}, True, first["covers"]["withThisTruck"]),
+            (status, m.get("rank"), {k: (m.get("answer") or {}).get(k) for k in ("newDate", "by")},
+             (m.get("covers") or {}).get("closesGap"), (m.get("covers") or {}).get("after")))
+    t.check("door buttons: the answered truck waits for Sam no more", [],
+            [x["kind"] for x in (after or {}).get("needsSam", []) if x.get("shipmentId") == sid])
+    i = t.get("/api/SC/scdata/v1/issues/" + m["issueId"]) if m.get("issueId") else {}
+    t.check("door buttons: SCO itself: the new date of the supply shipment, the issue closed with the supplier's name",
+            (new, "closed", first["supplier"]),
+            (str(t.get("/api/SC/scdata/v1/supplyshipments/" + sid).get("estimatedTimeOfArrival"))[:10], i.get("status"),
+             i.get("resolutionUser")))
+
+    # back: the recorded day of data/gate/ from 09:00 (the state after ./setup.sh)
+    status, _ = t.call("/api/dock-door/day/start-over", method="POST")
+    back, took = wait(lambda: today_settled(t))
+    t.check("door buttons: start over: the questions of the morning again, no order of Sam's", (200, d["overnight"], []),
+            (status, (back or {}).get("overnight"),
+             [l["samOrder"] for x in (back or {}).get("dueToday", []) for l in x["lines"] if l["samOrder"]]))
+
+
 def run(t):
     g, gd = load("gate_numbers"), load("gate_day")
     folder = g.dataset_dir()
     day, answers = read_gate("day.json"), read_gate("recorded-answers.json")
     as_of = t.as_of
 
+    # the processes catch up within seconds of the start of the day (the tests before this one begin it again)
+    _, took = wait(lambda: today_settled(t))
+    t.timing("door today: the supplier processes caught up with the clock (asked, handed to Sam, closed by answers)", took, 20)
     started = time.time()
     status, d = t.call(API + "?asOf=" + as_of)
     took = time.time() - started
@@ -273,18 +413,21 @@ def run(t):
     dot = " " + chr(183) + " "
     t.check("door today: the title", "Dock Door{}{} {} {}{}{}".format(
         dot, int(as_of[8:]), datetime.fromisoformat(as_of).strftime("%b"), as_of[:4], dot, d["clock"]), d["title"])
-    sam = t.call(API, auth=("sam", os.environ.get("SAM_PASSWORD") or "dockdoor"))
+    sam = t.call(API, auth=SAM)
     t.check("door today: Sam reads the same answer", (200, d), sam)
+    # the door shows the warehouse clock of SCO: its own day and hour answer, another one is 400
+    other_day = str(date.fromisoformat(as_of) - timedelta(days=1))
+    t.check("door today: asOf and at of the warehouse clock answer 200; another day or hour: 400 notTheClock",
+            (200, 400, "notTheClock", 400, "notTheClock"),
+            (t.call(API + "?asOf={}&at={}".format(as_of, d["clock"]))[0],) + tuple(
+                x for q in ("?at=08:00", "?asOf=" + other_day) for x in (lambda r: (r[0], r[1].get("reason")
+                                                                                  if isinstance(r[1], dict) else r[1]))(t.call(API + q))))
 
+    p = None
     if as_of == day["asOf"]:
         n = g.compute(folder, as_of)
-        compare(t, d, n, gd.compute(folder, day, answers), day, answers, day["dayStarts"][11:16])
-        # another hour of the clock: the questions as they stood at 08:00
-        early = dict(day, dayStarts=as_of + " 08:00:00")
-        status, d8 = t.call(API + "?asOf={}&at=08:00".format(as_of))
-        t.check("door today: at=08:00 answers 200 with the clock 08:00", (200, "08:00"), (status, d8.get("clock")))
-        if status == 200:
-            compare(t, d8, n, gd.compute(folder, early, answers), early, answers, "08:00")
+        p = gd.compute(folder, day, answers)
+        compare(t, d, n, p, day, answers, day["dayStarts"][11:16])
     else:
         print("note: the numbers of the door are checked only on the day of data/gate/day.json ({})".format(day["asOf"]))
     check_air(t, d, as_of + " " + d["clock"])
@@ -293,6 +436,8 @@ def run(t):
     t.check("door today: a bad asOf or at: 400", [400, 400, 400],
             [t.call(API + q)[0] for q in ("?asOf=11.12.2026", "?asOf=2026-02-30", "?at=25:00")])
     t.check("door today: without a login: 401", 401, t.call(API, auth=False)[0])
+    if p is not None:
+        check_actions(t, d, p)
 
     # asked with GET, so that nothing is done: a POST route answers GET with 405, a missing route with 404
     for method, path, what in ACTIONS:

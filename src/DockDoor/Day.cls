@@ -145,7 +145,7 @@ ClassMethod Begin() As %DynamicObject [ Private ]
 /// itself ("arrival <shipment id>" or "move <lot number>"): it is not played again. On a new day, and first of all
 /// with <var>read</var>, the delivery windows are read again (DockDoor.Supplier.Window.Refresh: the SCO KPI issue step;
 /// within a day every answer and arrival has the windows read again by itself); then the supplier process checks its
-/// timers. Returns what was played.
+/// timers and the lots by the door are looked at against the air (DockDoor.Gate.Damp.Check). Returns what was played.
 ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1, read As %Boolean = 0) As %DynamicObject
 {
     set to = ..Parse(to)
@@ -209,7 +209,9 @@ ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1,
     if $piece(to, " ") '= readDay set refresh = ##class(DockDoor.Supplier.Window).Refresh()
     lock -^DockDoor("clock")
     do ##class(DockDoor.Supplier.Service).Check()
-    set out = {"from": (from), "now": (to), "played": (played), "refresh": (refresh)}
+    // soft goods by the door in damp air: issues opened, moves overdue handed to Sam
+    set damp = ##class(DockDoor.Gate.Damp).Check()
+    set out = {"from": (from), "now": (to), "played": (played), "refresh": (refresh), "damp": (damp)}
     if refresh = "" do out.%Set("refresh", "", "null")
     quit out
 }

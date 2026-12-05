@@ -1,5 +1,6 @@
 """Task 3, Humidity Alerts: the feed in the SCO production loads a saved Open-Meteo answer (?replay=sample), replayed
-on the day of the screen (asOf, 07:00 at the warehouse), the KPI WarehouseDampHours counts the forecast hours at 90% or
+with its first day, the start of the storm, on the day of the screen (asOf, 07:00 at the warehouse; damp from 10:00),
+the KPI WarehouseDampHours counts the forecast hours at 90% or
 more, and the SCO KPI issue step keeps exactly one open issue for each very damp day of the warehouse. The expected
 numbers come from data/weather/open-meteo-sample.json, moved to asOf the same way. The dry forecast
 (data/weather/open-meteo-dry.json) is the output of tools/dry_weather.py. The live Open-Meteo run is tried once; without
@@ -30,7 +31,8 @@ def damp_days(as_of, path=SAMPLE):
         data = json.load(f)
     times = data["hourly"]["time"]
     day0 = datetime.date.fromisoformat(as_of)
-    shift = day0 - (datetime.date.fromisoformat(times[0][:10]) + datetime.timedelta(days=1))
+    # its first day, the start of the storm, on asOf
+    shift = day0 - datetime.date.fromisoformat(times[0][:10])
     now_local = "{}T{:02d}:00".format(as_of, REPLAY_HOUR)
     days = {}
     for t, rh in zip(times, data["hourly"]["relative_humidity_2m"]):
@@ -114,8 +116,8 @@ def run(t):
     again = {i.get("impactedObjectId"): i.get("uid") for i in issues}
     t.check_map("task 3: repeated run keeps the issue of each day", first, again)
     _, readings = t.call("/api/SC/scdata/v1/humidityreadings?locationId=" + LOCATION)
-    t.check("task 3: the readings of the replayed sample are marked sample",
-            ["sample"], sorted({r.get("source") for r in readings}) if isinstance(readings, list) else None)
+    t.check("task 3: the readings of the replayed sample are marked sample forecast",
+            ["sample forecast"], sorted({r.get("source") for r in readings}) if isinstance(readings, list) else None)
 
     # the dry forecast: the sample with every hour below 90%, the output of tools/dry_weather.py
     sys.path.insert(0, os.path.join(ROOT, "tools"))

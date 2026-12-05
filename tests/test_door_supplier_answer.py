@@ -167,10 +167,13 @@ def run(t):
     uid = a.get("issue") if isinstance(a, dict) else None
     issue, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(t.get("/api/SC/scdata/v1/issues/" + str(uid))), timeout=20, step=0.1)
     t.timing("door: answer -> issue closed with the supplier's name (SCO REST API)", time.time() - start if issue else None, 10)
-    t.check("door: the issue of the truck: closed by the process, the supplier as the resolution user, the new date in the note",
-            ("closed", "bpl", name[sup], True),
+    note = str((issue or {}).get("resolutionNote", ""))
+    promised = "promised " + datetime.date.fromisoformat(str(page["question"]["promised"])[:10]).strftime("%d %b %Y")
+    t.check("door: the issue of the truck: closed by the process, the supplier as the resolution user, the new date in the "
+            "note and the date the truck was promised, as his page gives it ({})".format(promised),
+            ("closed", "bpl", name[sup], True, True),
             ((issue or {}).get("status"), (issue or {}).get("resolutionType"), (issue or {}).get("resolutionUser"),
-             " from " + name[sup] in str((issue or {}).get("resolutionNote", ""))))
+             " from " + name[sup] in note, note.endswith(promised)))
     k, _ = wait(lambda: kpi() == before - 1, timeout=15)
     t.check("door: KPI {}: the truck left the missed ones".format(KPI), before - 1, kpi())
     _, kept = t.call("/api/SC/scdata/v1/supplieranswers?supplyShipmentId=" + live["shipmentId"])

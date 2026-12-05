@@ -9,8 +9,11 @@
 /// location number changes in SCO, a DoorMove keeps the scan.
 /// What the scanner reads (the time, lot numbers, label dates, zones) comes in the scan, else from the door's records
 /// for the day (data/gate/day.json: the arrivals, the moves and the supplier notices of the trucks in transit), else
-/// from the rules of those records. Every write goes through the SCO data model API, the same code as its REST routes;
-/// the answer of a scan carries what SCO itself answers for the shipment, the lots and the issue before and after.
+/// from the rules of those records. The zone of a line is the forecast's (DockDoor.Gate.Damp: soft goods to the dry
+/// room when the air is damp from that hour on, "damp from 10:00"), but for the scan's own and the one recorded lot put
+/// by the door; a lot of soft goods by the door in damp air opens its issue, its move out closes it. Every write goes
+/// through the SCO data model API, the same code as its REST routes; the answer of a scan carries what SCO itself
+/// answers for the shipment, the lots and the issue before and after.
 Class DockDoor.Gate.Receive Extends Ens.BusinessOperation
 {
 
@@ -91,13 +94,17 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
         &sql(SELECT %ODBCOUT(expirationDate) INTO :supplied FROM SC_Data.LineNotice WHERE uid = :lineId)
         if SQLCODE '= 0 set supplied = ""
         set label = $select(g.labelDate '= "": g.labelDate, r.labelDate '= "": r.labelDate, supplied '= "": $piece(supplied, " "), $isobject(note): note.labelDate, 1: "")
-        set zone = $select(g.zone '= "": g.zone, r.zone '= "": r.zone, 1: ..Zone(rs.productId))
+        // the zone: the scan's, else the one exception of the recorded day (a lot put by the door), else by the
+        // forecast in SCO (DockDoor.Gate.Damp: soft goods to the dry room when the air is damp from this hour on)
+        set rule = ##class(DockDoor.Gate.Damp).Zone(rs.productId, at)
+        set zone = $select(g.zone '= "": g.zone, r.scenario && (r.zone '= ""): r.zone, 1: $list(rule, 1))
+        set why = $select(g.zone '= "": "scanned", r.scenario && (r.zone '= ""): "put by the door: the exception of the recorded day", 1: $list(rule, 2))
         set lot = $select(g.lotNumber '= "": g.lotNumber, r.lotNumber '= "": r.lotNumber, 1: "LOT-"_$translate(asOf, "-")_"-"_$extract(ship, 1, 8)_"-"_n)
         set order = ""
         &sql(SELECT samOrder INTO :order FROM SC_Data.DoorOrder WHERE supplyShipmentLineId = :lineId)
         if SQLCODE '= 0 set order = ""
         do lines.%Push({"lineId": (lineId), "lineNumber": (+n), "item": (rs.productId), "part": (rs.name), "quantity": (+rs.quantityShipped),
-            "uom": (rs.unitOfMeasure), "lotNumber": (lot), "labelDate": (label), "zone": (zone),
+            "uom": (rs.unitOfMeasure), "lotNumber": (lot), "labelDate": (label), "zone": (zone), "zoneWhy": (why),
             "outcome": ($select(order = "refuse_at_door": ..#TURNEDBACK, 1: "received"))})
     }
     if lines.%Size() = 0 quit ..Error(404, "noLines", "The truck has no lines in SCO")
@@ -174,6 +181,14 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
     // the cubes at once: the on-time count of task 1 changes within seconds
     set cubes = ..SyncCubes()
     do ##class(DockDoor.Supplier.Service).Check(issue = "", "arrival "_$extract(ship, 1, 8))
+    // soft goods by the door in damp air: the issue of each such lot (DockDoor.Gate.Damp)
+    do ##class(DockDoor.Gate.Damp).Check()
+    set dampFrom = ##class(DockDoor.Gate.Damp).From(at), dampIssues = []
+    set iter = lines.%GetIterator()
+    while iter.%GetNext(, .l) {
+        set state = $select(l.outcome = "received": ##class(DockDoor.Gate.Damp).State(l.lotNumber), 1: "")
+        if $isobject(state) do dampIssues.%Push({"lotNumber": (l.lotNumber), "issueId": (state.issueId), "moveDueBy": (state.moveDueBy)})
+    }
     set after = ..Snapshot(ship, lines, issue)
     set iter = stock.%GetIterator()
     while iter.%GetNext(, .s) { set s.after = ..Stock(s.item, site) }
@@ -186,7 +201,9 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
         "stock": (stock),
         "onTime": {"supplier": (name), "before": (onTimeBefore), "after": (..OnTime(name)), "kpi": "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"},
         "lines": (lines), "times": (times), "leadTime": ({}.%FromJSON(##class(DockDoor.Gate.Times).LeadTime(sup))),
+        "air": {"dampFrom": (dampFrom), "rule": (##class(DockDoor.Gate.Damp).Rule(dampFrom))}, "dampIssues": (dampIssues),
         "issue": ($select(issue '= "": issue, 1: "")), "clock": (clock), "cubes": (cubes)}
+    if dampFrom = "" do out.air.%Set("dampFrom", "", "null"), out.air.%Set("rule", "", "null")
     if issue = "" do out.%Set("issue", "", "null")
     if clock = "" do out.%Set("clock", "", "null")
     set ^DockDoor("gate", "arrival", ship) = out.%ToJSON()
@@ -194,7 +211,9 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
 }
 
 /// A lot moved: {lotNumber[, to: dock | dry | main][, at]}. The zone is the scan's, else the recorded move of the
-/// lot (data/gate/day.json), else the zone of its item by the rule of the day (soft goods: dry, else main). Returns
+/// lot (data/gate/day.json), else the zone of its item by the rule of the day (soft goods: dry, else main). The time is
+/// the scan's, else the recorded move's while the clock is before it, else the clock. A move out of the door's zone
+/// closes the issue of soft goods in damp air on the lot (DockDoor.Gate.Damp; the answer's issue). Returns
 /// {code, body}: 200 (a lot already in that zone: changed false), 400, 404 (no lot the door received).
 ClassMethod Move(body As %DynamicObject, by As %String) As %DynamicObject
 {
@@ -212,7 +231,9 @@ ClassMethod Move(body As %DynamicObject, by As %String) As %DynamicObject
         set at = ##class(DockDoor.Day).Parse(body.at)
         if at = "" quit ..Error(400, "badRequest", "at must be a time like 2026-12-11 11:00")
     } else {
-        set at = $select($isobject(recorded): recorded.at, 1: ##class(DockDoor.Day).Now())
+        // the recorded time while the clock is before it; a scan after it is now
+        set now = ##class(DockDoor.Day).Now()
+        set at = $select($isobject(recorded) && (recorded.at ] now): recorded.at, 1: now)
     }
     set from = before.locationNumber, part = ""
     &sql(SELECT %EXACT(name) INTO :part FROM SC_Data.Product WHERE uid = :item)
@@ -238,14 +259,19 @@ ClassMethod Move(body As %DynamicObject, by As %String) As %DynamicObject
         set err = ex.DisplayString()
     }
     if err '= "" quit ..Error(500, "", err)
+    // out of the door's zone: the issue of soft goods in damp air on the lot is closed by the move; into it: looked at
+    set closed = $select(from = "dock": ##class(DockDoor.Gate.Damp).Close(lot, at, by, from, to), 1: "")
+    if to = "dock" do ##class(DockDoor.Gate.Damp).Check()
     set out.movedAt = at, out.sco.after = ..Sco("GetLot", lot)
+    set out.issue = $select(closed '= "": {"issueId": (closed), "closed": ("Closed by move "_##class(DockDoor.Gate.Damp).HM(at)_": "_from_" -> "_to), "read": ("/api/SC/scdata/v1/issues/"_closed)}, 1: "")
+    if closed = "" do out.%Set("issue", "", "null")
     do out.%Set("changed", 1, "boolean")
     quit {"code": 200, "body": (out)}
 }
 
 /// Undoes every scan of the door: the lots it made are removed from SCO, each truck it received is back in transit
-/// with the status it had, the receipts and moves are removed and the cubes synchronized. The start of the day again
-/// (DockDoor.Day.Start). Returns {arrivals, lots}.
+/// with the status it had, the receipts and moves and the issues of soft goods in damp air are removed and the cubes
+/// synchronized. The start of the day again (DockDoor.Day.Start). Returns {arrivals, lots, dampIssues}.
 ClassMethod Undo() As %DynamicObject
 {
     set out = {"arrivals": 0, "lots": 0}
@@ -268,6 +294,7 @@ ClassMethod Undo() As %DynamicObject
     }
     try { &sql(DELETE FROM SC_Data.DoorReceipt) } catch {}
     try { &sql(DELETE FROM SC_Data.DoorMove) } catch {}
+    set out.dampIssues = ##class(DockDoor.Gate.Damp).Undo()
     kill ^DockDoor("gate")
     if out.arrivals || out.lots do ..SyncCubes(''out.arrivals)
     quit out
