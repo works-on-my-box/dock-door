@@ -31,6 +31,11 @@ SCDATA = "/api/SC/scdata/v1/"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 SCANNER = ("scanner", "dockscan")
 AIM, STOP, WAIT = 5, 15, 120
+# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute: up to 7 s more
+# for a step that reads them on its way (a start over, the supplier's answer before its issue closes) or that the
+# supplier process takes after such a reading (Refuse at the door and Call first right after a start over) -
+# DockDoor.ScoMinute
+STEP_WAIT_S = 7
 
 
 def load(name):
@@ -77,8 +82,8 @@ def run(t):
     answer = next(a for a in answers["answers"] if a["shipmentId"] == first["shipmentId"])
     morning = day["dayStarts"]
 
-    def step(name, seconds):
-        t.timing("judge path: " + name, seconds, AIM)
+    def step(name, seconds, budget=AIM):
+        t.timing("judge path: " + name, seconds, budget)
         t.check("judge path: {}: within the stop of {} s".format(name, STOP), True, seconds is not None and seconds <= STOP)
 
     def today():
@@ -103,7 +108,7 @@ def run(t):
     start = time.time()
     status, s = t.call(API + "demo/start-over", method="POST", auth=SAM)
     took = time.time() - start
-    t.timing("judge path: Start over -> 09:00, the supplier process caught up", took, AIM)
+    t.timing("judge path: Start over -> 09:00, the supplier process caught up", took, AIM + STEP_WAIT_S)
     t.check("judge path: Start over within the stop of {} s".format(STOP), True, took <= STOP)
     t.check("judge path: Start over: 200, the clock at {}, settled".format(morning[11:16]), (200, morning, True),
             (status, s.get("now"), s.get("settled")) if isinstance(s, dict) else (status, s))
@@ -142,7 +147,7 @@ def run(t):
                        body={"part": refusal["name"], "order": "refuse_at_door"})
     refused, took = wait(lambda: next((x for x in sam_missing().get("refused", []) if x.get("lineId") == (o or {}).get("lineId")
                                        and (x.get("process") or {}).get("state") == "asked"), None) if status == 200 else None)
-    step("2 Refuse at the door -> the replacement asked", time.time() - start if refused else None)
+    step("2 Refuse at the door -> the replacement asked", time.time() - start if refused else None, AIM + STEP_WAIT_S)
     issue = sco("issues/" + str((refused or {}).get("issue")))
     t.check("judge path: 2. Refuse at the door: 200 at 09:00; the issue Supplier owes a date open in SCO, {} asked at once".format(refusal["supplier"]),
             (200, "refuse_at_door", morning, "open", refusal["supplier"], morning),
@@ -163,7 +168,7 @@ def run(t):
     start = time.time()
     status, c = t.call(API + "door/missing/" + first["shipmentId"] + "/call-first", method="POST", auth=SAM)
     marked, took = wait(lambda: (lambda x: x if (x.get("process") or {}).get("calledFirstAt") else None)(missing(first["shipmentId"])))
-    step("3 Call first -> the mark and the new due time", time.time() - start if marked else None)
+    step("3 Call first -> the mark and the new due time", time.time() - start if marked else None, AIM + STEP_WAIT_S)
     due = morning[:11] + "11:00:00"
     t.check("judge path: 3. Call first {}: 200; called first at 09:00, the answer due by 11:00, still asked".format(first["shipmentId"][:8]),
             (200, "asked", morning, due), (status, ((marked or {}).get("process") or {}).get("state"),
@@ -228,7 +233,7 @@ def run(t):
     status, r = t.call(API + "supplier/" + token + "/answer", auth=False, method="POST", body={"newDate": answer["newDate"]})
     issue_uid = ((marked or {}).get("issue") or {}).get("uid") or (r.get("issue") if isinstance(r, dict) else None)
     closed, took = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(sco("issues/" + str(issue_uid))))
-    step("5 the supplier's answer -> the issue closed with his name", time.time() - start if closed else None)
+    step("5 the supplier's answer -> the issue closed with his name", time.time() - start if closed else None, AIM + STEP_WAIT_S)
     x = missing(first["shipmentId"])
     row = next((m for m in today().get("missing", []) if m["shipmentId"] == first["shipmentId"]), {})
     covers = row.get("covers") or {}
@@ -245,7 +250,7 @@ def run(t):
     # back to the morning
     start = time.time()
     status, s = t.call(API + "demo/start-over", method="POST", auth=SAM)
-    t.timing("judge path: Start over after the path", time.time() - start, AIM)
+    t.timing("judge path: Start over after the path", time.time() - start, AIM + STEP_WAIT_S)
     t.check("judge path: Start over after the path: 200 at {}, settled; nothing of the path left".format(morning[11:16]),
             (200, morning, True, [], []),
             (status, s.get("now"), s.get("settled"), t.call(SCDATA + "doorreceipts")[1], t.call(SCDATA + "doororders")[1]) if isinstance(s, dict) else (status, s))

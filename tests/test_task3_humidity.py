@@ -7,7 +7,8 @@ numbers come from data/weather/open-meteo-sample.json, moved to asOf the same wa
 network it is reported as skipped, not as a failure. The run ends with the forecast of the dataset as the source.
 With a WeatherUrl on the service (./setup.sh: the service weather of docker-compose.yml) the source is asked over HTTP
 outside IRIS: the last run of the service asked it, the replays ask the service weather, and the service weather has
-no port on the host (WEATHER_ON_HOST, set by ./test.sh); without it the saved files are read."""
+no port on the host (WEATHER_ON_HOST, set by ./test.sh); without it the saved files are read. Every run of the feed says
+when its cube builds and KPI issue step began (kpiStep): outside SCO's own step at second 0 of each minute."""
 import datetime
 import json
 import os
@@ -22,6 +23,31 @@ LOCATION = "LOC-WARE-001"
 KPI = "WarehouseDampHours"
 THRESHOLD = 90
 RUN = "/api/dock-door/humidity/run"
+# SCO's own task runs the KPI issue step every minute, at second 0; the app's own step begins outside the seconds from
+# 2 before to 5 after (the reading of the delivery windows), from 4 before for the humidity feed (its cube builds come
+# first) - DockDoor.ScoMinute
+STEP_WINDOW = {"windows": (58, 5), "humidity": (56, 5)}
+
+
+def second_of_minute(at):
+    """The second of the minute, with its fraction, of a time of the app (2026-12-11T02:00:05.012Z)."""
+    t = datetime.datetime.strptime(at.rstrip("Z"), "%Y-%m-%dT%H:%M:%S.%f")
+    return t.second + t.microsecond / 1e6
+
+
+def step_fault(kind, step):
+    """None when the app's step {at, waited} of <kind> began outside its window of SCO's minute, else what is wrong."""
+    if not isinstance(step, dict) or not step.get("at"):
+        return "no kpiStep"
+    s, (before, after) = second_of_minute(step["at"]), STEP_WINDOW[kind]
+    return step["at"] if s >= before or s < after else None
+
+
+def feed(t, runs, query=""):
+    """POST the humidity feed (RUN + query); the answer is kept in <runs> for the check of the KPI issue steps."""
+    status, body = t.call(RUN + query, method="POST")
+    runs.append((RUN + query, status, body))
+    return status, body
 
 
 def damp_days(as_of, path=SAMPLE):
@@ -51,8 +77,8 @@ def damp_hours_by_day(as_of):
     return {d: v["hours"] for d, v in damp_days(as_of).items()}
 
 
-def run_sample(t):
-    status, body = t.call(RUN + "?replay=sample", method="POST")
+def run_sample(t, runs):
+    status, body = feed(t, runs, "?replay=sample")
     return status, body, damp_hours_by_day(t.as_of)
 
 
@@ -66,8 +92,9 @@ def day_uid(day):
 
 
 def run(t):
+    runs = []
     # live Open-Meteo, one request
-    status, body = t.call(RUN, method="POST")
+    status, body = feed(t, runs)
     result = body.get("result", "") if isinstance(body, dict) else str(body)
     if status == 200 and result.startswith("failed") and any(s in result for s in ("URLError", "timed out", "TimeoutError")):
         print("skipped: task 3: live Open-Meteo run (no network)")
@@ -75,7 +102,7 @@ def run(t):
         t.check("task 3: live Open-Meteo run answers without an error",
                 (200, True), (status, "readings from open-meteo" in result and not result.startswith("failed")))
 
-    status, body, expected = run_sample(t)
+    status, body, expected = run_sample(t, runs)
     t.check("task 3: sample run answers without an error", (200, False), (status, str(body.get("result", "failed")).startswith("failed")))
     url = body.get("weatherUrl", "") if isinstance(body, dict) else ""
     if url:
@@ -109,7 +136,7 @@ def run(t):
             (1, 1, "OK"), (service.get("productionRunning"), service.get("enabled"), service.get("status")))
 
     first = {i.get("impactedObjectId"): i.get("uid") for i in issues}
-    status, body, expected = run_sample(t)
+    status, body, expected = run_sample(t, runs)
     issues = open_issues(t)
     t.check_map("task 3: repeated run: still one open issue for each very damp day",
                 {day_uid(d): 1 for d in expected}, Counter(i.get("impactedObjectId") for i in issues))
@@ -124,13 +151,20 @@ def run(t):
     import dry_weather
     with open(SAMPLE) as f, open(DRY) as g:
         t.check("task 3: data/weather/open-meteo-dry.json is the dry sample of tools/dry_weather.py", dry_weather.dry(json.load(f)), json.load(g))
-    status, body = t.call(RUN + "?replay=dry", method="POST")
+    status, body = feed(t, runs, "?replay=dry")
     t.check("task 3: dry forecast: no very damp hour, no open humidity issue", (200, 0, {}),
             (status, t.get("/api/SC/scbi/v1/kpi/values/" + KPI)["values"][0]["value"] or 0, Counter(i.get("impactedObjectId") for i in open_issues(t))))
     t.check("task 3: a replay other than sample, dry or dataset: 400", 400, t.call(RUN + "?replay=storm", method="POST")[0])
 
     # back to the forecast of the dataset
-    status, body = t.call(RUN + "?replay=dataset", method="POST")
+    status, body = feed(t, runs, "?replay=dataset")
     t.check("task 3: the forecast of the dataset is the source again", (200, True),
             (status, (body.get("source") == url if url else str(body.get("source", "")).endswith("open-meteo-sample.json"))
              if isinstance(body, dict) else None))
+
+    # SCO's own task runs the KPI issue step every minute at second 0: each run of the feed above began its cube builds
+    # and KPI issue step outside that moment (a run that failed before its builds has no step)
+    t.check("task 3: every run of the feed: its cube builds and KPI issue step began outside SCO's minute (not from 56 s to 5 s)", [],
+            [(path, step_fault("humidity", b.get("kpiStep"))) for path, status, b in runs
+             if status == 200 and isinstance(b, dict) and not str(b.get("result", "")).startswith("failed")
+             and step_fault("humidity", b.get("kpiStep"))])

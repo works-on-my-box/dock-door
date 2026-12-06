@@ -4,21 +4,31 @@ GET /api/dock-door/door/today are those of the recorded day at 09:00, the same e
 process runs next to the replay of the day. A supplier who answered after his answer was due was silent until then:
 his question went to Sam at the due time and the answer closed it later, so it keeps that time (handedToSamAt) - the
 recorded day has seven such answers before 09:00. The expected rows come from tests/gate_day.py (the CSV files and
-data/gate/, without IRIS)."""
+data/gate/, without IRIS).
+SCO's own task runs the KPI issue step every minute, at second 0, and the start of the day reads the delivery windows:
+it builds the cube of the KPI MissedWindows and runs its KPI issue step. One more start over is sent for that reading
+to begin at second 0, with SCO's own step: the reading waits until second 5 (DockDoor.ScoMinute), and the questions
+are the same. At the end, every KPI issue step the app has kept (GET /api/dock-door/day?kpiSteps=0: the readings of
+the windows, also those of the supplier process in the SCO production, and the runs of the humidity feed) began
+outside SCO's minute."""
 import importlib.util
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import gate_numbers  # noqa: E402
+from test_task3_humidity import second_of_minute, step_fault  # noqa: E402
 
 API = "/api/dock-door/"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 RUNS = 4
 STATE = {"answered": "answered", "handedToSam": "with_sam", "waiting": "asked"}
+# the reading of the windows waits outside SCO's own KPI issue step: up to 7 s (2 s before second 0, 5 s after)
+STEP_WAIT_S = 7
 
 
 def load(name):
@@ -51,13 +61,21 @@ def run(t):
     answered_late = sum(1 for v in want.values() if v[0] == "answered" and v[2])
     with_sam = sum(1 for v in want.values() if v[0] == "with_sam")
 
-    rows = []
-    for i in range(RUNS):
-        status, s = t.call(API + "demo/start-over", method="POST", auth=SAM)
+    def questions():
         _, d = t.call(API + "door/today", auth=SAM)
-        got = {m["shipmentId"]: ((m.get("process") or {}).get("state"), (m.get("process") or {}).get("askedAt"),
-                                 (m.get("process") or {}).get("handedToSamAt"))
-               for m in (d.get("missing", []) if isinstance(d, dict) else [])}
+        return {m["shipmentId"]: ((m.get("process") or {}).get("state"), (m.get("process") or {}).get("askedAt"),
+                                  (m.get("process") or {}).get("handedToSamAt"))
+                for m in (d.get("missing", []) if isinstance(d, dict) else [])}
+
+    rows, delays = [], []
+    for i in range(RUNS):
+        sent = time.time()
+        status, s = t.call(API + "demo/start-over", method="POST", auth=SAM)
+        step = (s.get("kpiStep") if isinstance(s, dict) else None) or {}
+        if step.get("at") and step.get("waited") == 0:
+            # the delay from sending a start over to its reading of the windows, when the reading did not wait
+            delays.append((second_of_minute(step["at"]) - sent) % 60)
+        got = questions()
         rows.append(got)
         t.check("start over {} of {}: 200 at 09:00, settled".format(i + 1, RUNS), (200, day["dayStarts"], True),
                 (status, s.get("now"), s.get("settled")) if isinstance(s, dict) else (status, s))
@@ -66,3 +84,32 @@ def run(t):
                         i + 1, RUNS, len(want), with_sam, answered_late), want, got)
     t.check("start over: the rows of the questions are the same after each of the {} times".format(RUNS), True,
             all(r == rows[0] for r in rows))
+
+    # SCO's own task runs the KPI issue step every minute at second 0; a build of the cube of the windows or a KPI issue
+    # step of the app at that moment closes the issues of missed trucks as no longer valid. A start over sent for its
+    # reading of the windows to begin at second 0 waits until second 5 (up to a minute of waiting for the moment to send it)
+    delay = sorted(delays)[len(delays) // 2] if delays else 1.0
+    aim = (time.time() + delay) // 60 * 60 + 60.0 - delay
+    if aim < time.time() + 1:
+        aim += 60
+    time.sleep(aim - time.time())
+    status, s = t.call(API + "demo/start-over", method="POST", auth=SAM)
+    step = (s.get("kpiStep") if isinstance(s, dict) else None) or {}
+    got = questions()
+    _, issues = t.call("/api/SC/scdata/v1/issues?triggerObjectId=MissedWindows")
+    closed = [i.get("impactedObjectId") for i in (issues if isinstance(issues, list) else []) if i.get("resolutionType") == "noLongerValid"]
+    s_at = second_of_minute(step["at"]) if step.get("at") else None
+    t.check("start over sent for its reading of the windows to begin at second 0: 200 at 09:00, settled; the reading began "
+            "after second 5; the same questions; no issue of a missed truck closed as no longer valid",
+            (200, day["dayStarts"], True, "after second 5", True, []),
+            ((status, s.get("now"), s.get("settled")) if isinstance(s, dict) else (status, s, None))
+            + ("after second 5" if s_at is not None and 5 <= s_at < 58 else "at second {}".format(s_at), got == rows[0], closed))
+    t.timing("start over sent for its reading of the windows to begin at second 0: the reading waited", step.get("waited"), STEP_WAIT_S)
+
+    # every KPI issue step the app has kept: the readings of the windows (the start of the day, the supplier process in the
+    # SCO production) and the runs of the humidity feed began outside SCO's minute
+    _, d = t.call(API + "day?kpiSteps=0")
+    steps = d.get("kpiSteps") if isinstance(d, dict) else None
+    t.check("every KPI issue step the app has kept ({} of them): the reading of the windows began outside SCO's minute "
+            "(not from 58 s to 5 s), the cube builds of the humidity feed too (not from 56 s)".format(len(steps or [])),
+            (True, []), (bool(steps), [(x.get("kind"), step_fault(x.get("kind"), x)) for x in steps or [] if step_fault(x.get("kind"), x)]))

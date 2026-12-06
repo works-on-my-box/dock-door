@@ -27,7 +27,10 @@ SCANNER = ("scanner", "dockscan")
 SCDATA = "/api/SC/scdata/v1/"
 EXPIRING = "/api/SC/scbi/v1/kpi/values/ExpiringInventoryUnits?expandDimension=item"
 CATEGORY = "Supplier owes a date"
-TOP = {"asOf", "shipmentId", "supplier", "lineId", "item", "part", "qty", "labelDate", "daysLeft", "arrivedAt",
+# the supplier process may be in a reading of the delivery windows that waits outside SCO's own KPI issue step at second
+# 0 of each minute: up to 7 s more before it asks (DockDoor.ScoMinute)
+STEP_WAIT_S = 7
+TOP ={"asOf", "shipmentId", "supplier", "lineId", "item", "part", "qty", "labelDate", "daysLeft", "arrivedAt",
        "samOrder", "samOrderAt", "cost", "sco"}
 COST = {"paper", "usable", "floor", "otherOnTheWay", "replacementNotBefore", "lotsNext", "expiringIfTaken"}
 
@@ -159,7 +162,7 @@ def run(t):
     # the process of the issue asks the supplier: his name and the time in the issue
     issue, took = wait(lambda: (lambda i: i if isinstance(i, dict) and json.loads(i.get("issueData") or "{}").get("askedAt") else None)(
         t.call(SCDATA + "issues/" + str(uid))[1]))
-    t.timing("cost: Sam's refusal -> the process asked the supplier of the replacement", took if issue else None, 10)
+    t.timing("cost: Sam's refusal -> the process asked the supplier of the replacement", took if issue else None, 10 + STEP_WAIT_S)
     t.check("cost: the issue of the replacement date is open in SCO right after the order", "open", (opened or {}).get("status") if isinstance(opened, dict) else opened)
     t.check("cost: SCO keeps the order (DoorOrder); the issue of the replacement date is open and asks the supplier",
             ([("refuse_at_door", "sam", uid)], CATEGORY, "Golden Oven Bakery", d.get("lineId")),

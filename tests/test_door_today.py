@@ -29,6 +29,10 @@ GATE = os.path.join(ROOT, "data", "gate")
 API = "/api/dock-door/door/today"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 CATEGORY = "Supplier owes a date"
+# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute: up to 7 s more for a
+# start over, for an answer before its issue closes and for what the supplier process takes after such a reading
+# (DockDoor.ScoMinute)
+STEP_WAIT_S = 7
 
 FIELDS = {
     "top": {"asOf", "clock", "title", "subtitle", "underFloor", "needsSam", "overnight", "dueToday", "missing", "air",
@@ -316,7 +320,7 @@ def check_actions(t, d, p):
     start = time.time()
     status, c = t.call("/api/dock-door/door/missing/" + sid + "/call-first", method="POST", auth=SAM)
     status2, after = t.call(API, auth=SAM)
-    t.timing("door buttons: Call first -> the page's answer shows it", time.time() - start, 5)
+    t.timing("door buttons: Call first -> the page's answer shows it", time.time() - start, 5 + STEP_WAIT_S)
     m = row(after, sid) or {}
     t.check("door buttons: Call first on {} ({}): called first by Sam {}, answer due by {}, then yours".format(
             sid[:8], first["supplier"], clock, shift(clock, as_of, 2)[11:]),
@@ -336,7 +340,7 @@ def check_actions(t, d, p):
     status, o = t.call(order, method="POST", auth=SAM, body={"part": r["name"], "order": "refuse_at_door"})
     status2, _ = t.call(order, method="POST", auth=SAM, body={"part": other, "order": "take"})
     _, after = t.call(API, auth=SAM)
-    t.timing("door buttons: Refuse at the door -> the page's answer shows the order and the open issue", time.time() - start, 10)
+    t.timing("door buttons: Refuse at the door -> the page's answer shows the order and the open issue", time.time() - start, 10 + STEP_WAIT_S)
     lines = {l["part"]: l for x in after["dueToday"] if x["shipmentId"] == r["shipmentId"] for l in x["lines"]}
     ref, take = lines.get(r["name"], {}), lines.get(other, {})
     rep = ref.get("replacement") or {}
@@ -365,7 +369,7 @@ def check_actions(t, d, p):
     status, a = t.call(link + "/answer", auth=False, method="POST", body={"newDate": new})
     after, _ = wait(lambda: (lambda x: x if x and (row(x, sid) or {}).get("process", {}).get("state") == "answered" else None)(
         t.call(API, auth=SAM)[1]))
-    t.timing("door buttons: the supplier's answer -> the page's answer shows the issue closed", time.time() - start if after else None, 10)
+    t.timing("door buttons: the supplier's answer -> the page's answer shows the issue closed", time.time() - start if after else None, 10 + STEP_WAIT_S)
     m = row(after or {"missing": []}, sid) or {}
     unanswered = [x["shipmentId"] for x in (after or {}).get("missing", []) if not x["answer"]]
     t.check("door buttons: the answer {} on the link of {}: in Missing after the {} still unanswered, answered by {}, "
@@ -398,7 +402,7 @@ def run(t):
 
     # the processes catch up within seconds of the start of the day (the tests before this one begin it again)
     _, took = wait(lambda: today_settled(t))
-    t.timing("door today: the supplier processes caught up with the clock (asked, handed to Sam, closed by answers)", took, 20)
+    t.timing("door today: the supplier processes caught up with the clock (asked, handed to Sam, closed by answers)", took, 20 + STEP_WAIT_S)
     started = time.time()
     status, d = t.call(API + "?asOf=" + as_of)
     took = time.time() - started

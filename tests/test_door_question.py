@@ -21,7 +21,11 @@ import gate_numbers  # noqa: E402
 KPI = "MissedWindows"
 CATEGORY = "Supplier owes a date"
 SUPPLIER = "/api/dock-door/supplier/"
-SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
+# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute: up to 7 s more for a
+# start over, for an answer before its issue closes and for what the supplier process takes after such a reading
+# (DockDoor.ScoMinute)
+STEP_WAIT_S = 7
+SAM =("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 
 
 def wait(fn, timeout=120, step=0.1):
@@ -76,7 +80,7 @@ def run(t):
     early = {a["shipmentId"]: a for a in recorded if a["answeredAt"] <= morning}
     m, took = wait(lambda: (lambda m: m if len(m.get("missing", [])) == len(missed) and sum(1 for x in m["missing"] if x.get("answer")) == len(early)
                             and all((x.get("process") or {}).get("askedAt") for x in m["missing"]) else None)(sam_missing()))
-    t.timing("question: start over -> every missed truck asked, its state in Sam's API", took, 20)
+    t.timing("question: start over -> every missed truck asked, its state in Sam's API", took, 20 + STEP_WAIT_S)
     rows = {x["shipmentId"]: x for x in (m or {}).get("missing", []) if not x.get("answer")}
     order_ = [x["shipmentId"] for x in (m or {}).get("missing", [])]
     answered = sorted(early.values(), key=lambda a: a["answeredAt"])
@@ -119,7 +123,7 @@ def run(t):
     target = next(s for s in rows if s.startswith("d9882c88"))
     start = time.time()
     status, c = t.call("/api/dock-door/door/missing/" + target + "/call-first", method="POST", auth=SAM)
-    t.timing("question: Call first -> the mark and the new due time in the SCO issue", time.time() - start, 5)
+    t.timing("question: Call first -> the mark and the new due time in the SCO issue", time.time() - start, 5 + STEP_WAIT_S)
     t.check("question: Call first at 09:00: 200, called first now, answer due by 11:00, the original question kept",
             (200, True, "asked", morning, at("11:00"), want[target][1]),
             (status, c.get("changed"), c["process"]["state"], c["process"]["calledFirstAt"], c["process"]["answerDueBy"], c["process"]["askedAt"])
@@ -197,7 +201,7 @@ def run(t):
     order = "/api/dock-door/door/line/" + truck["shipmentId"] + "/order"
     start = time.time()
     status, o = t.call(order, method="POST", auth=SAM, body={"part": product["PART001"], "order": "refuse_at_door"})
-    t.timing("question: Sam's refusal -> the issue of the replacement date open in SCO and its supplier asked", time.time() - start, 10)
+    t.timing("question: Sam's refusal -> the issue of the replacement date open in SCO and its supplier asked", time.time() - start, 10 + STEP_WAIT_S)
     now = at("11:00")
     t.check("question: refuse_at_door at 11:00 (the line by its part): 200, the question asked at once, answer due 1 minute later, its link",
             (200, True, refuse, "asked", now, at("11:01"), True),
@@ -248,7 +252,7 @@ def run(t):
     start = time.time()
     status, a = t.call(link + "/answer", auth=False, method="POST", body={"newDate": replacement})
     i, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(issue(uid)))
-    t.timing("question: replacement date -> the issue closed with the supplier's name (SCO REST API)", time.time() - start if i else None, 10)
+    t.timing("question: replacement date -> the issue closed with the supplier's name (SCO REST API)", time.time() - start if i else None, 10 + STEP_WAIT_S)
     t.check("question: the replacement date: 200; the issue closed with the supplier's name and the date in its note",
             (200, replacement + " 09:00:00", "closed", truck["supplier"], True),
             (status, a.get("replacementDate"), (i or {}).get("status"), (i or {}).get("resolutionUser"), "Replacement on" in str((i or {}).get("resolutionNote"))))

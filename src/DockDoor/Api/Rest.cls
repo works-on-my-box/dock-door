@@ -31,7 +31,8 @@
 /// supplier process has caught up with the clock (DockDoor.Day.Settled), within START seconds; the gatekeeper of the
 /// online demo calls it, with Sam's login, before it gives a seat to the next visitor. 503 when the morning is not
 /// ready by then.
-/// GET /day — the warehouse clock, the recorded day and the settings of the supplier process. Needing the resource
+/// GET /day[?kpiSteps=0] — the warehouse clock, the recorded day and the settings of the supplier process (with kpiSteps,
+/// the app's own KPI issue steps after that number, when each began and how long it waited). Needing the resource
 /// DockDoor_Run (not Sam's): POST /day/clock?to=2026-12-11T09:30[&amp;door=1] — the clock forward, playing the recorded
 /// answers up to that time; with door=1 also the door's records of the day (the arrivals and moves of
 /// data/gate/day.json), else these are skipped; POST /day/start-over — the day from 09:00 again; POST /day/recorded — new recorded answers (a JSON
@@ -133,7 +134,8 @@ ClassMethod NextLotAnswer(item As %String, asOf As %String, minDays As %String, 
 /// itself), else read from the saved answer files, for the days around asOf. Without replay, one run of the live
 /// Open-Meteo forecast of today: the source stays, and the hourly service asks the source again. Returns the result,
 /// the source, the WeatherUrl, the open humidity issues (one per very damp forecast day, raised by the SCO KPI issue
-/// step) and the state and last run of the feed's host in the SCO production.
+/// step), kpiStep (when the cube builds and the KPI issue step began, the seconds waited outside the moment of SCO's own
+/// step: DockDoor.ScoMinute) and the state and last run of the feed's host in the SCO production.
 ClassMethod RunHumidity() As %Status
 {
     if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Running the humidity feed needs the resource DockDoor_Run (superuser has it; Sam reads only)"})
@@ -141,7 +143,7 @@ ClassMethod RunHumidity() As %Status
     if (replay '= "") && '$listfind($lb("sample", "dry", "dataset"), replay) quit ..Reply(400, {"reason": "badRequest", "error": "replay is sample, dry or dataset"})
     if replay '= "" set ^DockDoor("weatherReplay") = $case(replay, "dataset": "", : replay)
     try {
-        set result = ##class(DockDoor.Humidity.Feed).Run(, replay = "")
+        set result = ##class(DockDoor.Humidity.Feed).Run(, replay = "", , .step)
     } catch ex {
         set result = "failed: "_ex.DisplayString()
     }
@@ -162,6 +164,8 @@ ClassMethod RunHumidity() As %Status
     set last = $get(^DockDoor("weatherService"))
     if last '= "" set service.lastRun = {"timeUtc": ($list(last, 1)), "source": ($list(last, 2)), "result": ($list(last, 3))}
     set out = {"result": (result), "source": ($get(^DockDoor("weatherFile"))), "weatherUrl": (##class(DockDoor.Humidity.Feed).Url()), "openHumidityIssues": (issues), "service": (service)}
+    // when the cube builds and the KPI issue step of the run began, and the seconds it waited for SCO's own step
+    if $isobject($get(step)) set out.kpiStep = step
     quit ..Reply(200, out)
 }
 
@@ -417,13 +421,18 @@ ClassMethod DoorIssue(ship As %String, now As %String) As %DynamicObject [ Priva
     quit issue
 }
 
-/// GET /day — the warehouse clock, the recorded day and the settings of the supplier process.
+/// GET /day[?kpiSteps=0] — the warehouse clock, the recorded day and the settings of the supplier process; with
+/// kpiSteps, the app's own KPI issue steps kept (the last 2000) after that number.
 ClassMethod DayNow() As %Status
 {
     set recorded = 0, played = 0, t = ""
     for { set t = $order(^DockDoor("recorded", t)) quit:t=""  set n = "" for { set n = $order(^DockDoor("recorded", t, n)) quit:n=""  set recorded = recorded + 1, played = played + ''$data(^DockDoor("played", t, n)) } }
-    quit ..Reply(200, {"now": (##class(DockDoor.Day).Now()), "live": (''$get(^DockDoor("clock", "live"))), "started": (''$data(^DockDoor("clock"))),
-        "recordedEvents": (recorded), "played": (played), "waitingIssues": (..Count("waiting")), "process": (##class(DockDoor.Setup).ProcessSettings())})
+    set out = {"now": (##class(DockDoor.Day).Now()), "live": (''$get(^DockDoor("clock", "live"))), "started": (''$data(^DockDoor("clock"))),
+        "recordedEvents": (recorded), "played": (played), "waitingIssues": (..Count("waiting")), "process": (##class(DockDoor.Setup).ProcessSettings())}
+    // ?kpiSteps=n: the app's own KPI issue steps after number n, with when each began and how long it waited (DockDoor.ScoMinute)
+    set from = $get(%request.Data("kpiSteps", 1))
+    if from ? 1.10N set out.kpiSteps = ##class(DockDoor.ScoMinute).Steps(from)
+    quit ..Reply(200, out)
 }
 
 /// POST /day/process?silentMinutes=..&amp;callFirstMinutes=.. — the settings of the supplier process in the production.
@@ -460,7 +469,7 @@ Parameter START = 40;
 
 /// POST /demo/start-over — the morning again for Sam: the day from 09:00 (DockDoor.Day.Start, in the production through
 /// the gate, one at a time with the scans), then back once the supplier process has caught up with the clock
-/// (DockDoor.Day.Settled): {now, seconds, ...}. 503 when it has not within START seconds.
+/// (DockDoor.Day.Settled): {now, seconds, ..., kpiStep}. 503 when it has not within START seconds.
 ClassMethod DemoStartOver() As %Status
 {
     set t0 = $zhorolog
@@ -475,6 +484,8 @@ ClassMethod DemoStartOver() As %Status
     set out = {"now": (##class(DockDoor.Day).Now()), "settled": (settled), "seconds": (+$fnumber($zhorolog - t0, "", 2)),
         "undone": (result.body.undone), "played": (result.body.played.%Size())}
     do out.%Set("settled", settled, "boolean")
+    // when the reading of the windows of the start began and the seconds it waited for SCO's own step (DockDoor.ScoMinute)
+    if $isobject(result.body.refresh) set out.kpiStep = result.body.refresh.kpiStep
     if 'settled set out.error = "The supplier process has not caught up with the clock in "_..#START_" s"
     quit ..Reply($select(settled: 200, 1: 503), out)
 }

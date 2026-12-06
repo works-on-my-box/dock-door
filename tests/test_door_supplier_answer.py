@@ -19,6 +19,9 @@ import gate_numbers  # noqa: E402
 KPI = "MissedWindows"
 CATEGORY = "Supplier owes a date"
 SUPPLIER = "/api/dock-door/supplier/"
+# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute: up to 7 s more for a
+# start over and for an answer before its issue closes (DockDoor.ScoMinute)
+STEP_WAIT_S = 7
 
 
 def wait(fn, timeout=120, step=0.2):
@@ -89,7 +92,7 @@ def run(t):
     t.check("door: start over answers 200 at 09:00", (200, morning), (status, start.get("now") if isinstance(start, dict) else None))
     early = {a["shipmentId"]: a for a in recorded if a["answeredAt"] <= morning}
     got, took = wait(lambda: settled(set(early)))
-    t.timing("door: start over -> every issue asked and the answers by 09:00 closed", took, 20)
+    t.timing("door: start over -> every issue asked and the answers by 09:00 closed", took, 20 + STEP_WAIT_S)
 
     # the SCO KPI issue step: one issue for each truck that missed its window (tests/gate_numbers.py), on the shipment
     t.check("door: {} trucks missed their window on {} (gate numbers, the 16 of the plan)".format(len(missed), t.as_of), 16, len(missed))
@@ -180,7 +183,7 @@ def run(t):
             ((ship or {}).get("estimatedTimeOfArrival"), (ship or {}).get("updatedEta")))
     uid = a.get("issue") if isinstance(a, dict) else None
     issue, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(t.get("/api/SC/scdata/v1/issues/" + str(uid))), step=0.1)
-    t.timing("door: answer -> issue closed with the supplier's name (SCO REST API)", time.time() - start if issue else None, 10)
+    t.timing("door: answer -> issue closed with the supplier's name (SCO REST API)", time.time() - start if issue else None, 10 + STEP_WAIT_S)
     note = str((issue or {}).get("resolutionNote", ""))
     promised = "promised " + datetime.date.fromisoformat(str(page["question"]["promised"])[:10]).strftime("%d %b %Y")
     t.check("door: the issue of the truck: closed by the process, the supplier as the resolution user, the new date in the "

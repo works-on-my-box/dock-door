@@ -145,7 +145,8 @@ ClassMethod Begin() As %DynamicObject [ Private ]
 /// itself ("arrival <shipment id>" or "move <lot number>"): it is not played again. On a new day, and first of all
 /// with <var>read</var>, the delivery windows are read again (DockDoor.Supplier.Window.Refresh: the SCO KPI issue step;
 /// within a day every answer and arrival has the windows read again by itself); then the supplier process checks its
-/// timers and the lots by the door are looked at against the air (DockDoor.Gate.Damp.Check). Returns what was played.
+/// timers and the lots by the door are looked at against the air (DockDoor.Gate.Damp.Check). Returns what was played
+/// and refresh, the last reading of the windows of this call (null when there was none).
 ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1, read As %Boolean = 0) As %DynamicObject
 {
     set to = ..Parse(to)
@@ -154,8 +155,8 @@ ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1,
     else  quit {"error": "the clock is busy"}
     set from = ..Now()
     if from ] to lock -^DockDoor("clock") quit {"error": "the clock only moves forward", "now": (from)}
-    // the day the windows were read on
-    set readDay = $select(read: "", 1: $piece(from, " "))
+    // the day the windows were read on, and the last reading of this call
+    set readDay = $select(read: "", 1: $piece(from, " ")), refresh = ""
     // the events up to the time: the answers first at a time, then the door's records
     kill events
     for g = "recorded", "recordedDoor" {
@@ -192,7 +193,7 @@ ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1,
                 }
                 // the event at its own time (an event before the clock, at the start of the day, at the clock)
                 if t ] ..Now() set ^DockDoor("clock") = t
-                if $piece(..Now(), " ") '= readDay do ##class(DockDoor.Supplier.Window).Refresh() set readDay = $piece(..Now(), " ")
+                if $piece(..Now(), " ") '= readDay set refresh = ##class(DockDoor.Supplier.Window).Refresh(), readDay = $piece(..Now(), " ")
                 if g = "recorded" {
                     set result = ##class(DockDoor.Supplier.Service).Answer("", e, "recorded", ..Now())
                     set ^DockDoor("played", t, n) = result.code
@@ -205,7 +206,7 @@ ClassMethod Advance(to As %String, except As %String = "", door As %Boolean = 1,
             }
         }
     }
-    set ^DockDoor("clock") = to, refresh = ""
+    set ^DockDoor("clock") = to
     if $piece(to, " ") '= readDay set refresh = ##class(DockDoor.Supplier.Window).Refresh()
     lock -^DockDoor("clock")
     do ##class(DockDoor.Supplier.Service).Check()

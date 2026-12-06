@@ -78,7 +78,10 @@ ClassMethod SupplierName(supplierId As %String) As %String
 /// Reads the windows again on the warehouse clock: the cube is built again (SCO keeps only its own cubes current),
 /// the SCO KPI issue step opens an issue for every truck that has newly missed its window, and the issue analysis
 /// (the process PROCESS) is started for every open issue of the KPI, and of a line Sam turned back, that has none: SCO
-/// starts it by itself only for the issues its own minute task opens. Returns {cube, kpi, newIssue, existIssue, closedIssue, analysesStarted}.
+/// starts it by itself only for the issues its own minute task opens. SCO's task of every minute runs the KPI issue
+/// step at second 0: the build and the step wait outside that moment (DockDoor.ScoMinute). Returns {cube, kpi,
+/// newIssue, existIssue, closedIssue, analysesStarted, kpiStep}: kpiStep {at, waited}, the time the build and the step
+/// began (UTC) and the seconds they waited.
 ClassMethod Refresh() As %DynamicObject
 {
     // one reading at a time, and none in the middle of the start of the day (DockDoor.Day.Start holds the lock while
@@ -87,6 +90,11 @@ ClassMethod Refresh() As %DynamicObject
     lock +^DockDoor("windows"):30
     set locked = $test
     do ..Usual()
+    // a build empties the cube until it ends, and SCO's own KPI issue step at second 0 of each minute would then close
+    // the issues of the trucks it misses as no longer valid: the build and the step (well under 2 s) begin outside it
+    set waited = ##class(DockDoor.ScoMinute).Wait(2)
+    set kpiStep = {"at": (##class(DockDoor.ScoMinute).Time()), "waited": (waited)}
+    do ##class(DockDoor.ScoMinute).Note("windows", kpiStep)
     // a build already running in another job (ERROR #20005): tried again every 0.1 s, at most 3 s
     for try = 1:1:30 {
         set sc = ##class(%DeepSee.Utils).%BuildCube(..#CUBE, 0, 0)
@@ -101,7 +109,7 @@ ClassMethod Refresh() As %DynamicObject
     } catch ex {
         set out.error = ex.DisplayString()
     }
-    set out.analysesStarted = ..StartAnalyses()
+    set out.analysesStarted = ..StartAnalyses(), out.kpiStep = kpiStep
     if locked lock -^DockDoor("windows")
     quit out
 }
