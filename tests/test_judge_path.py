@@ -31,11 +31,11 @@ SCDATA = "/api/SC/scdata/v1/"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 SCANNER = ("scanner", "dockscan")
 AIM, STOP, WAIT = 5, 15, 120
-# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute: up to 7 s more
-# for a step that reads them on its way (a start over, the supplier's answer before its issue closes) or that the
-# supplier process takes after such a reading (Refuse at the door and Call first right after a start over) -
-# DockDoor.ScoMinute
-STEP_WAIT_S = 7
+# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute and SCO's task: up
+# to 7 s more by the clock, and up to 3 s more after the end of SCO's task, for a step that reads them on its way (a
+# start over, the supplier's answer before its issue closes) or that the supplier process takes after such a reading
+# (Refuse at the door and Call first right after a start over) - DockDoor.ScoMinute
+STEP_WAIT_S = 10
 
 
 def load(name):

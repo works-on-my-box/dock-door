@@ -354,7 +354,8 @@ ClassMethod CreateModel(dir As %String)
 ClassMethod Weather(file As %String)
 {
     set ^DockDoor("weatherDataset") = file, ^DockDoor("weatherReplay") = ""
-    write "Humidity feed (", file, "): ", ##class(DockDoor.Humidity.Feed).Run(, 0, file), !
+    set result = ##class(DockDoor.Humidity.Feed).Run(, 0, file, .step)
+    write "Humidity feed (", file, "): ", result, ", kpiStep: ", $select($isobject($get(step)): step.%ToJSON(), 1: "none"), !
 }
 
 /// Adds the humidity feed to the running SCO production (it fetches on start, then hourly), with the setting WeatherUrl

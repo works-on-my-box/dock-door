@@ -10,7 +10,7 @@ A test file defines run(t) and reports each check with t.check or t.check_map:
   t.check(name, expected, got)
   t.check_map(name, expected, got)   two dicts; a failure names the first keys that differ
   t.timing(name, seconds, budget)    a time apart from the result it belongs to: seconds measured (None: it never came)
-                     against its budget for a four-core machine
+                     against its budget for a two-core machine
 Every check prints "ok: <name>" or "FAIL: <name>: expected ..., got ...". A time prints "time: <name>: 3.1 s (budget
 10 s)", or over its budget "slow: <name>: 12.4 s (budget 10 s)": not a failure - the result of the same step is its own
 check - unless STRICT_TIMING=1, which makes every time a check ("FAIL: <name>: 12.4 s, budget 10 s").
@@ -36,7 +36,7 @@ DATA = os.environ.get("DATA_DIR") or ("/opt/dock-door" if os.path.isdir("/opt/do
 APP = os.environ.get("APP_URL", "http://webgateway")
 AUTH = "Basic " + base64.b64encode(b"superuser:SYS").decode()
 FOLDERS = {"snapshot": "dataset"}
-# the times of the checks are budgets for a four-core machine: over a budget a time is "slow", a failure only with this
+# the times of the checks are budgets for a two-core machine: over a budget a time is "slow", a failure only with this
 STRICT_TIMING = os.environ.get("STRICT_TIMING", "") not in ("", "0")
 
 

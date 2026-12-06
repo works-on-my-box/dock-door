@@ -79,9 +79,9 @@ ClassMethod SupplierName(supplierId As %String) As %String
 /// the SCO KPI issue step opens an issue for every truck that has newly missed its window, and the issue analysis
 /// (the process PROCESS) is started for every open issue of the KPI, and of a line Sam turned back, that has none: SCO
 /// starts it by itself only for the issues its own minute task opens. SCO's task of every minute runs the KPI issue
-/// step at second 0: the build and the step wait outside that moment (DockDoor.ScoMinute). Returns {cube, kpi,
-/// newIssue, existIssue, closedIssue, analysesStarted, kpiStep}: kpiStep {at, waited}, the time the build and the step
-/// began (UTC) and the seconds they waited.
+/// step at second 0: the build and the step wait outside that moment and SCO's task (DockDoor.ScoMinute). Returns
+/// {cube, kpi, newIssue, existIssue, closedIssue, analysesStarted, kpiStep}: kpiStep {at, waited, task, afterTask,
+/// taskWaited}, the time the build and the step began (UTC), the seconds they waited and how they found SCO's task.
 ClassMethod Refresh() As %DynamicObject
 {
     // one reading at a time, and none in the middle of the start of the day (DockDoor.Day.Start holds the lock while
@@ -91,9 +91,9 @@ ClassMethod Refresh() As %DynamicObject
     set locked = $test
     do ..Usual()
     // a build empties the cube until it ends, and SCO's own KPI issue step at second 0 of each minute would then close
-    // the issues of the trucks it misses as no longer valid: the build and the step (well under 2 s) begin outside it
-    set waited = ##class(DockDoor.ScoMinute).Wait(2)
-    set kpiStep = {"at": (##class(DockDoor.ScoMinute).Time()), "waited": (waited)}
+    // the issues of the trucks it misses as no longer valid: the build and the step (well under 2 s) begin outside it,
+    // and not while SCO's task runs or 2 s after it
+    set kpiStep = ##class(DockDoor.ScoMinute).Step(2)
     do ##class(DockDoor.ScoMinute).Note("windows", kpiStep)
     // a build already running in another job (ERROR #20005): tried again every 0.1 s, at most 3 s
     for try = 1:1:30 {

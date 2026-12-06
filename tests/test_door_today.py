@@ -29,10 +29,10 @@ GATE = os.path.join(ROOT, "data", "gate")
 API = "/api/dock-door/door/today"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 CATEGORY = "Supplier owes a date"
-# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute: up to 7 s more for a
-# start over, for an answer before its issue closes and for what the supplier process takes after such a reading
-# (DockDoor.ScoMinute)
-STEP_WAIT_S = 7
+# a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute and SCO's task: up
+# to 7 s more by the clock, and up to 3 s more after the end of SCO's task, for a start over, for an answer before its
+# issue closes and for what the supplier process takes after such a reading (DockDoor.ScoMinute)
+STEP_WAIT_S = 10
 
 FIELDS = {
     "top": {"asOf", "clock", "title", "subtitle", "underFloor", "needsSam", "overnight", "dueToday", "missing", "air",

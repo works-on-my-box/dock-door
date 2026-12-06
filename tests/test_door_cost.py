@@ -28,8 +28,9 @@ SCDATA = "/api/SC/scdata/v1/"
 EXPIRING = "/api/SC/scbi/v1/kpi/values/ExpiringInventoryUnits?expandDimension=item"
 CATEGORY = "Supplier owes a date"
 # the supplier process may be in a reading of the delivery windows that waits outside SCO's own KPI issue step at second
-# 0 of each minute: up to 7 s more before it asks (DockDoor.ScoMinute)
-STEP_WAIT_S = 7
+# 0 of each minute and SCO's task: up to 7 s more before it asks by the clock, and up to 3 s more after the end of SCO's
+# task (DockDoor.ScoMinute)
+STEP_WAIT_S = 10
 TOP ={"asOf", "shipmentId", "supplier", "lineId", "item", "part", "qty", "labelDate", "daysLeft", "arrivedAt",
        "samOrder", "samOrderAt", "cost", "sco"}
 COST = {"paper", "usable", "floor", "otherOnTheWay", "replacementNotBefore", "lotsNext", "expiringIfTaken"}

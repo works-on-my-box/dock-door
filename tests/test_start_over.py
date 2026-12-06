@@ -10,7 +10,7 @@ it builds the cube of the KPI MissedWindows and runs its KPI issue step. One mor
 to begin at second 0, with SCO's own step: the reading waits until second 5 (DockDoor.ScoMinute), and the questions
 are the same. At the end, every KPI issue step the app has kept (GET /api/dock-door/day?kpiSteps=0: the readings of
 the windows, also those of the supplier process in the SCO production, and the runs of the humidity feed) began
-outside SCO's minute."""
+outside SCO's minute, and not while SCO's task (SC_MasterTask) ran or 2 s after it ended."""
 import importlib.util
 import json
 import os
@@ -27,8 +27,9 @@ API = "/api/dock-door/"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 RUNS = 4
 STATE = {"answered": "answered", "handedToSam": "with_sam", "waiting": "asked"}
-# the reading of the windows waits outside SCO's own KPI issue step: up to 7 s (2 s before second 0, 5 s after)
-STEP_WAIT_S = 7
+# the reading of the windows waits outside SCO's own KPI issue step: up to 7 s by the clock (2 s before second 0, 5 s
+# after), and up to 3 s more after the end of SCO's task
+STEP_WAIT_S = 10
 
 
 def load(name):
@@ -105,11 +106,17 @@ def run(t):
             ((status, s.get("now"), s.get("settled")) if isinstance(s, dict) else (status, s, None))
             + ("after second 5" if s_at is not None and 5 <= s_at < 58 else "at second {}".format(s_at), got == rows[0], closed))
     t.timing("start over sent for its reading of the windows to begin at second 0: the reading waited", step.get("waited"), STEP_WAIT_S)
+    # SCO's task of that minute ends about a second after its start: by second 5 it has ended more than 2 s before, and
+    # the reading does not wait for it (it would while the task runs longer)
+    t.timing("start over sent for its reading of the windows to begin at second 0: the reading waited for SCO's task",
+             step.get("taskWaited"), STEP_WAIT_S)
 
     # every KPI issue step the app has kept: the readings of the windows (the start of the day, the supplier process in the
     # SCO production) and the runs of the humidity feed began outside SCO's minute
     _, d = t.call(API + "day?kpiSteps=0")
     steps = d.get("kpiSteps") if isinstance(d, dict) else None
+    faults = [(x.get("kind"), step_fault(x.get("kind"), x)) for x in steps or []]
     t.check("every KPI issue step the app has kept ({} of them): the reading of the windows began outside SCO's minute "
-            "(not from 58 s to 5 s), the cube builds of the humidity feed too (not from 56 s)".format(len(steps or [])),
-            (True, []), (bool(steps), [(x.get("kind"), step_fault(x.get("kind"), x)) for x in steps or [] if step_fault(x.get("kind"), x)]))
+            "(not from 58 s to 5 s), the cube builds of the humidity feed too (not from 56 s), and not while SCO's task "
+            "ran or 2 s after it".format(len(steps or [])),
+            (True, []), (bool(steps), [x for x in faults if x[1]]))

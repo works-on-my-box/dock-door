@@ -135,7 +135,8 @@ ClassMethod NextLotAnswer(item As %String, asOf As %String, minDays As %String, 
 /// Open-Meteo forecast of today: the source stays, and the hourly service asks the source again. Returns the result,
 /// the source, the WeatherUrl, the open humidity issues (one per very damp forecast day, raised by the SCO KPI issue
 /// step), kpiStep (when the cube builds and the KPI issue step began, the seconds waited outside the moment of SCO's own
-/// step: DockDoor.ScoMinute) and the state and last run of the feed's host in the SCO production.
+/// step and its task, and how it found the task: DockDoor.ScoMinute) and the state and last run of the feed's host in
+/// the SCO production.
 ClassMethod RunHumidity() As %Status
 {
     if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Running the humidity feed needs the resource DockDoor_Run (superuser has it; Sam reads only)"})
@@ -429,7 +430,8 @@ ClassMethod DayNow() As %Status
     for { set t = $order(^DockDoor("recorded", t)) quit:t=""  set n = "" for { set n = $order(^DockDoor("recorded", t, n)) quit:n=""  set recorded = recorded + 1, played = played + ''$data(^DockDoor("played", t, n)) } }
     set out = {"now": (##class(DockDoor.Day).Now()), "live": (''$get(^DockDoor("clock", "live"))), "started": (''$data(^DockDoor("clock"))),
         "recordedEvents": (recorded), "played": (played), "waitingIssues": (..Count("waiting")), "process": (##class(DockDoor.Setup).ProcessSettings())}
-    // ?kpiSteps=n: the app's own KPI issue steps after number n, with when each began and how long it waited (DockDoor.ScoMinute)
+    // ?kpiSteps=n: the app's own KPI issue steps after number n, with when each began, how long it waited and how it
+    // found SCO's task (DockDoor.ScoMinute)
     set from = $get(%request.Data("kpiSteps", 1))
     if from ? 1.10N set out.kpiSteps = ##class(DockDoor.ScoMinute).Steps(from)
     quit ..Reply(200, out)
@@ -484,7 +486,8 @@ ClassMethod DemoStartOver() As %Status
     set out = {"now": (##class(DockDoor.Day).Now()), "settled": (settled), "seconds": (+$fnumber($zhorolog - t0, "", 2)),
         "undone": (result.body.undone), "played": (result.body.played.%Size())}
     do out.%Set("settled", settled, "boolean")
-    // when the reading of the windows of the start began and the seconds it waited for SCO's own step (DockDoor.ScoMinute)
+    // when the reading of the windows of the start began, the seconds it waited for SCO's own step and its task
+    // (DockDoor.ScoMinute)
     if $isobject(result.body.refresh) set out.kpiStep = result.body.refresh.kpiStep
     if 'settled set out.error = "The supplier process has not caught up with the clock in "_..#START_" s"
     quit ..Reply($select(settled: 200, 1: 503), out)

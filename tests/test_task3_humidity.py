@@ -8,7 +8,8 @@ network it is reported as skipped, not as a failure. The run ends with the forec
 With a WeatherUrl on the service (./setup.sh: the service weather of docker-compose.yml) the source is asked over HTTP
 outside IRIS: the last run of the service asked it, the replays ask the service weather, and the service weather has
 no port on the host (WEATHER_ON_HOST, set by ./test.sh); without it the saved files are read. Every run of the feed says
-when its cube builds and KPI issue step began (kpiStep): outside SCO's own step at second 0 of each minute."""
+when its cube builds and KPI issue step began (kpiStep): outside SCO's own step at second 0 of each minute, and not
+while SCO's task ran or 2 s after it."""
 import datetime
 import json
 import os
@@ -25,8 +26,10 @@ THRESHOLD = 90
 RUN = "/api/dock-door/humidity/run"
 # SCO's own task runs the KPI issue step every minute, at second 0; the app's own step begins outside the seconds from
 # 2 before to 5 after (the reading of the delivery windows), from 4 before for the humidity feed (its cube builds come
-# first) - DockDoor.ScoMinute
+# first), and not while SCO's task (SC_MasterTask) runs or 2 s after it ends: its end is in whole seconds, the step at
+# least 3 of them later - DockDoor.ScoMinute
 STEP_WINDOW = {"windows": (58, 5), "humidity": (56, 5)}
+AFTER_TASK = 3
 
 
 def second_of_minute(at):
@@ -36,11 +39,22 @@ def second_of_minute(at):
 
 
 def step_fault(kind, step):
-    """None when the app's step {at, waited} of <kind> began outside its window of SCO's minute, else what is wrong."""
+    """None when the app's step {at, waited, task, afterTask, taskWaited} of <kind> began outside its window of SCO's
+    minute, and not while SCO's task ran or less than AFTER_TASK whole seconds after its end, else what is wrong (also
+    when it does not say how it found the task). A step that went because SCO's task ran longer than the app waits for
+    it (task: timeout) is not a fault: a note line says where and when."""
     if not isinstance(step, dict) or not step.get("at"):
         return "no kpiStep"
     s, (before, after) = second_of_minute(step["at"]), STEP_WINDOW[kind]
-    return step["at"] if s >= before or s < after else None
+    if s >= before or s < after:
+        return step["at"]
+    task, gap = step.get("task"), step.get("afterTask")
+    if task == "timeout":
+        print("note: the KPI issue step ({}) at {}: SCO's task ran longer than the app waits for it ({:g} s), "
+              "the step went".format(kind, step["at"], step.get("taskWaited", 0)))
+    elif task not in ("idle", "waited") or not isinstance(gap, (int, float)) or gap < AFTER_TASK:
+        return "{}: task {}, {} s after its end".format(step["at"], task, gap)
+    return None
 
 
 def feed(t, runs, query=""):
@@ -163,8 +177,8 @@ def run(t):
              if isinstance(body, dict) else None))
 
     # SCO's own task runs the KPI issue step every minute at second 0: each run of the feed above began its cube builds
-    # and KPI issue step outside that moment (a run that failed before its builds has no step)
-    t.check("task 3: every run of the feed: its cube builds and KPI issue step began outside SCO's minute (not from 56 s to 5 s)", [],
-            [(path, step_fault("humidity", b.get("kpiStep"))) for path, status, b in runs
-             if status == 200 and isinstance(b, dict) and not str(b.get("result", "")).startswith("failed")
-             and step_fault("humidity", b.get("kpiStep"))])
+    # and KPI issue step outside that moment and SCO's task (a run that failed before its builds has no step)
+    faults = [(path, step_fault("humidity", b.get("kpiStep"))) for path, status, b in runs
+              if status == 200 and isinstance(b, dict) and not str(b.get("result", "")).startswith("failed")]
+    t.check("task 3: every run of the feed: its cube builds and KPI issue step began outside SCO's minute (not from 56 s to 5 s), "
+            "and not while SCO's task ran or 2 s after it", [], [x for x in faults if x[1]])
