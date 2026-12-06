@@ -122,7 +122,7 @@ def run(t):
         before_count = on_time[x["supplier"]]
         start = time.time()
         status, d = t.call(ARRIVAL, method="POST", auth=auth, body={"shipmentId": ship})
-        counted, _ = wait(lambda: kpi_count(x["supplier"])[1] == before_count[1] + 1, timeout=15, step=0.05)
+        counted, _ = wait(lambda: kpi_count(x["supplier"])[1] == before_count[1] + 1, step=0.05)
         took = time.time() - start if counted else None
         if not isinstance(d, dict) or status != 200:
             t.check("gate: arrival of {}: 200".format(ship[:8]), 200, (status, str(d)[:300]))
@@ -153,7 +153,7 @@ def run(t):
     t.check("gate: start over: 200", 200, status)
     d9882c88, a4d7b9fc, cbe56f78, c7ccb5465 = full("d9882c88"), full("a4d7b9fc"), full("cbe56f78"), full("7ccb5465")
     m, _ = wait(lambda: next((x for x in t.get("/api/dock-door/door/missing")["missing"]
-                              if x["shipmentId"] == d9882c88 and (x.get("process") or {}).get("state") == "asked"), None), timeout=30)
+                              if x["shipmentId"] == d9882c88 and (x.get("process") or {}).get("state") == "asked"), None))
     t.check("gate: the setup plays no arrival: the {} trucks of the door's records in transit in SCO, no receipt, no lot of the door".format(len(recorded)),
             ([("Shipped", None)] * len(recorded), [], []),
             ([(lambda s: (s.get("status"), s.get("actualTimeOfArrival")))(t.get(SCDATA + "supplyshipments/" + s)) for s in recorded],
@@ -236,7 +236,7 @@ def run(t):
     t.check("gate: d9882c88 still asked at {} (its supplier answers at 13:30)".format(t.get("/api/dock-door/day")["now"][11:16]), "open",
             str(t.get(SCDATA + "issues/" + str(issue)).get("status")).replace("workflow", "open"))
     d = arrive(d9882c88)
-    closed, took = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(t.get(SCDATA + "issues/" + str(issue))), timeout=20)
+    closed, took = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(t.get(SCDATA + "issues/" + str(issue))))
     t.timing("gate: arrival of a missed truck -> its issue closed (SCO REST API)", took if closed else None, 10)
     x = trucks[d9882c88]
     arrived_day = date.fromisoformat(d.get("arrivedAt", t.as_of)[:10])

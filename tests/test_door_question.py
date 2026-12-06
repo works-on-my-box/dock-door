@@ -247,7 +247,7 @@ def run(t):
     replacement = str(day0 + datetime.timedelta(days=6))
     start = time.time()
     status, a = t.call(link + "/answer", auth=False, method="POST", body={"newDate": replacement})
-    i, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(issue(uid)), timeout=20)
+    i, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(issue(uid)))
     t.timing("question: replacement date -> the issue closed with the supplier's name (SCO REST API)", time.time() - start if i else None, 10)
     t.check("question: the replacement date: 200; the issue closed with the supplier's name and the date in its note",
             (200, replacement + " 09:00:00", "closed", truck["supplier"], True),

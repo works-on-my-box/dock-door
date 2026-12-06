@@ -62,7 +62,9 @@ def task3():
     return module
 
 
-def wait(fn, timeout=30, step=0.2):
+def wait(fn, timeout=120, step=0.2):
+    """fn() until it is true or the time is over; returns (value, seconds). The time is not a budget: a slow machine
+    waits longer, the times of the steps are their own lines (t.timing)."""
     start = time.time()
     while True:
         v = fn()

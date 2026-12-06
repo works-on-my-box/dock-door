@@ -21,8 +21,9 @@ CATEGORY = "Supplier owes a date"
 SUPPLIER = "/api/dock-door/supplier/"
 
 
-def wait(fn, timeout=60, step=0.2):
-    """fn() until it is true or the time is over; returns (value, seconds)."""
+def wait(fn, timeout=120, step=0.2):
+    """fn() until it is true or the time is over; returns (value, seconds). The time is not a budget: a slow machine
+    waits longer, the times of the steps are their own lines (t.timing)."""
     start = time.time()
     while True:
         v = fn()
@@ -58,7 +59,20 @@ def run(t):
         return body if status == 200 and isinstance(body, list) else []
 
     def kpi():
-        return t.get("/api/SC/scbi/v1/kpi/values/" + KPI)["values"][0]["value"]
+        """The value of the KPI; None while SCO does not give it (its KPI API answers 500 for a moment while the cube of
+        the windows is built again, after an issue closed)."""
+        status, k = t.call("/api/SC/scbi/v1/kpi/values/" + KPI)
+        return k["values"][0]["value"] if status == 200 and isinstance(k, dict) else None
+
+    def kpi_when(want):
+        """The KPI once it gives want, or the last value it gave while wait waited."""
+        seen = []
+
+        def read():
+            seen.append(kpi())
+            return seen[-1] == want
+        wait(read)
+        return next((v for v in reversed(seen) if v is not None), None)
 
     def settled(answered_by_now):
         """Every issue has been asked (its category written by the process) and every answer so far has closed its issue."""
@@ -67,7 +81,7 @@ def run(t):
         return got if got and all(i.get("issueCategory") == CATEGORY for i in got) and answered_by_now <= closed else None
 
     # the day after ./setup.sh: the timer of the production begins it when the container starts
-    day, _ = wait(lambda: (lambda d: d if d.get("started") else None)(t.get("/api/dock-door/day")), timeout=90, step=1)
+    day, _ = wait(lambda: (lambda d: d if d.get("started") else None)(t.get("/api/dock-door/day")), step=1)
     t.check("door: the recorded day has begun", True, bool(day))
 
     # the recorded day from 09:00 again (the answers of data/gate/ recorded-answers.json up to it played)
@@ -82,8 +96,8 @@ def run(t):
     t.check_map("door: one SCO issue for each truck that missed its window, impacted object SupplyShipment, category {}".format(CATEGORY),
                 {s: ("SupplyShipment", CATEGORY) for s in missed},
                 {i["impactedObjectId"]: (i.get("impactedObjectType"), i.get("issueCategory")) for i in (got or [])})
-    wait(lambda: kpi() == len(missed) - len(early), timeout=15)
-    t.check("door: KPI {} = missed trucks without an answer by 09:00".format(KPI), len(missed) - len(early), kpi())
+    t.check("door: KPI {} = missed trucks without an answer by 09:00".format(KPI), len(missed) - len(early),
+            kpi_when(len(missed) - len(early)))
     by = {i["impactedObjectId"]: i for i in (got or [])}
     t.check_map("door: answers recorded by 09:00 closed their issues with the supplier's name, the new date in the SCO shipment",
                 {s: ("closed", "bpl", a["supplier"], sco_ts(a["newDate"] + " 09:00:00")) for s, a in early.items()},
@@ -153,19 +167,19 @@ def run(t):
     # the live answer: the new date in the SCO shipment, the issue closed with the supplier's name, the KPI one less
     new_date = str(day0 + datetime.timedelta(days=3))
     exp = str(day0 + datetime.timedelta(days=40))
-    before = kpi()
+    before, _ = wait(kpi)
     start = time.time()
     status, a = t.call(answer, auth=False, method="POST", body={"shipmentId": live["shipmentId"], "newDate": new_date,
                                                                   "lines": [{"lineId": l["lineId"], "expirationDate": exp} for l in lines]})
     t.check("door: the supplier's answer: 200, the time of arrival it replaced", (200, eta[live["shipmentId"]], new_date + " 09:00:00", len(lines)),
             (status, a.get("previousEta"), a.get("newEta"), a.get("lineDates")) if isinstance(a, dict) else status)
     ship, _ = wait(lambda: (lambda s: s if s.get("estimatedTimeOfArrival") == sco_ts(new_date + " 09:00:00") else None)(
-        t.get("/api/SC/scdata/v1/supplyshipments/" + live["shipmentId"])), timeout=15, step=0.05)
+        t.get("/api/SC/scdata/v1/supplyshipments/" + live["shipmentId"])), step=0.05)
     t.timing("door: answer -> new date in the SCO supply shipment (its REST API)", time.time() - start if ship else None, 5)
     t.check("door: SCO shipment: estimated and updated time of arrival = the new date", (sco_ts(new_date + " 09:00:00"),) * 2,
             ((ship or {}).get("estimatedTimeOfArrival"), (ship or {}).get("updatedEta")))
     uid = a.get("issue") if isinstance(a, dict) else None
-    issue, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(t.get("/api/SC/scdata/v1/issues/" + str(uid))), timeout=20, step=0.1)
+    issue, _ = wait(lambda: (lambda i: i if i.get("status") == "closed" else None)(t.get("/api/SC/scdata/v1/issues/" + str(uid))), step=0.1)
     t.timing("door: answer -> issue closed with the supplier's name (SCO REST API)", time.time() - start if issue else None, 10)
     note = str((issue or {}).get("resolutionNote", ""))
     promised = "promised " + datetime.date.fromisoformat(str(page["question"]["promised"])[:10]).strftime("%d %b %Y")
@@ -174,8 +188,7 @@ def run(t):
             ("closed", "bpl", name[sup], True, True),
             ((issue or {}).get("status"), (issue or {}).get("resolutionType"), (issue or {}).get("resolutionUser"),
              " from " + name[sup] in note, note.endswith(promised)))
-    k, _ = wait(lambda: kpi() == before - 1, timeout=15)
-    t.check("door: KPI {}: the truck left the missed ones".format(KPI), before - 1, kpi())
+    t.check("door: KPI {}: the truck left the missed ones".format(KPI), before - 1, kpi_when(before - 1))
     _, kept = t.call("/api/SC/scdata/v1/supplieranswers?supplyShipmentId=" + live["shipmentId"])
     t.check("door: SCO object SupplierAnswer: who, when, was and became",
             [(name[sup], sco_ts(morning), sco_ts(eta[live["shipmentId"]]), sco_ts(new_date + " 09:00:00"), "supplier page", uid)],
@@ -198,7 +211,7 @@ def run(t):
     t.check("door: clock to {}: the recorded answer of {} played".format(nxt["answeredAt"][11:16], nxt["supplier"]), (200, [nxt["shipmentId"]]),
             (status, [p["shipmentId"] for p in moved.get("played", [])] if isinstance(moved, dict) else moved))
     rec, _ = wait(lambda: (lambda g: g if g.get("status") == "closed" else None)(
-        next((i for i in issues() if i["impactedObjectId"] == nxt["shipmentId"]), {})), timeout=20)
+        next((i for i in issues() if i["impactedObjectId"] == nxt["shipmentId"]), {})))
     t.check("door: the recorded answer closed its issue with the supplier's name", ("closed", nxt["supplier"]),
             ((rec or {}).get("status"), (rec or {}).get("resolutionUser")))
     t.check("door: Sam's API cannot move the clock: 403", 403,
@@ -215,7 +228,7 @@ def run(t):
     later = gate_numbers.compute(gate_numbers.dataset_dir(), t.as_of)
     closing_today = {x["shipmentId"] for x in later["trucks"] if x["status"] == "inWindow" and x["windowEnd"] == t.as_of}
     got, took = wait(lambda: (lambda g: g if g and asked <= {i["impactedObjectId"] for i in g if with_sam(i)[0]}
-                              and closing_today <= {i["impactedObjectId"] for i in g} and settled(set()) else None)(issues()), timeout=40)
+                              and closing_today <= {i["impactedObjectId"] for i in g} and settled(set()) else None)(issues()))
     t.check("door: next day 06:00: the {} suppliers asked yesterday are silent 24 hours: Sam's".format(len(asked)), True, bool(got) and len(asked) > 0)
     t.check("door: next day 06:00: the {} trucks whose window closed yesterday have new issues".format(len(closing_today)),
             len(missed) + len(closing_today), len(got or []))
@@ -232,7 +245,7 @@ def run(t):
     status, back = t.call("/api/dock-door/day/recorded", method="POST", body=recorded)
     t.check("door: the recorded day of data/gate/ again", (200, len(recorded)), (status, back.get("recorded") if isinstance(back, dict) else back))
     got, _ = wait(lambda: settled(set(early)))
-    wait(lambda: kpi() == len(missed) - len(early), timeout=15)
+    back_kpi = kpi_when(len(missed) - len(early))
     t.check("door: start over undid the live answer: the SCO shipment has its time of arrival again", sco_ts(eta[live["shipmentId"]]),
             t.get("/api/SC/scdata/v1/supplyshipments/" + live["shipmentId"]).get("estimatedTimeOfArrival"))
-    t.check("door: start over: KPI {} back to the morning".format(KPI), len(missed) - len(early), kpi())
+    t.check("door: start over: KPI {} back to the morning".format(KPI), len(missed) - len(early), back_kpi)

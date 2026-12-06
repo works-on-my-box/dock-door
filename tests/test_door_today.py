@@ -273,8 +273,9 @@ def check_page(t):
     t.check("door page: the scripts are ASCII", [], bad)
 
 
-def wait(fn, timeout=30, step=0.2):
-    """fn() until it is true or the time is over; returns (value, seconds)."""
+def wait(fn, timeout=120, step=0.2):
+    """fn() until it is true or the time is over; returns (value, seconds). The time is not a budget: a slow machine
+    waits longer, the times of the steps are their own lines (t.timing)."""
     start = time.time()
     while True:
         v = fn()
@@ -363,7 +364,7 @@ def check_actions(t, d, p):
     start = time.time()
     status, a = t.call(link + "/answer", auth=False, method="POST", body={"newDate": new})
     after, _ = wait(lambda: (lambda x: x if x and (row(x, sid) or {}).get("process", {}).get("state") == "answered" else None)(
-        t.call(API, auth=SAM)[1]), timeout=20)
+        t.call(API, auth=SAM)[1]))
     t.timing("door buttons: the supplier's answer -> the page's answer shows the issue closed", time.time() - start if after else None, 10)
     m = row(after or {"missing": []}, sid) or {}
     unanswered = [x["shipmentId"] for x in (after or {}).get("missing", []) if not x["answer"]]

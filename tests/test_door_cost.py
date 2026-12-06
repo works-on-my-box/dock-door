@@ -158,7 +158,7 @@ def run(t):
     opened = t.call(SCDATA + "issues/" + str(uid))[1]
     # the process of the issue asks the supplier: his name and the time in the issue
     issue, took = wait(lambda: (lambda i: i if isinstance(i, dict) and json.loads(i.get("issueData") or "{}").get("askedAt") else None)(
-        t.call(SCDATA + "issues/" + str(uid))[1]), timeout=15)
+        t.call(SCDATA + "issues/" + str(uid))[1]))
     t.timing("cost: Sam's refusal -> the process asked the supplier of the replacement", took if issue else None, 10)
     t.check("cost: the issue of the replacement date is open in SCO right after the order", "open", (opened or {}).get("status") if isinstance(opened, dict) else opened)
     t.check("cost: SCO keeps the order (DoorOrder); the issue of the replacement date is open and asks the supplier",
@@ -187,7 +187,7 @@ def run(t):
     taken = next((l for l in (a.get("lines") if isinstance(a, dict) else []) if l["item"] == item), {})
     t.check("cost: the truck arrives: the line taken is a lot with its label date", (200, "received", r["labelDate"]),
             (status, taken.get("outcome"), taken.get("labelDate")))
-    grown, took = wait(lambda: kpi(item) == kpi0 + r["expiringIfTaken"], timeout=15)
+    grown, took = wait(lambda: kpi(item) == kpi0 + r["expiringIfTaken"])
     t.check("cost: the SCO KPI ExpiringInventoryUnits of {} grows by {}, as the answer said ({} -> {})".format(item, r["expiringIfTaken"], kpi0, kpi0 + r["expiringIfTaken"]),
             kpi0 + r["expiringIfTaken"], kpi(item))
     t.timing("cost: arrival -> the task 4 KPI counts the lot", took if grown else None, 5)
@@ -202,7 +202,7 @@ def run(t):
 
     # back: the day from 09:00 again
     t.check("cost: start over: 200", 200, start_over())
-    wait(lambda: kpi(item) == kpi0, timeout=15)
+    wait(lambda: kpi(item) == kpi0)
     t.check("cost: after start over: no order, the task 4 KPI back to {}".format(kpi0), ([], kpi0), (t.get(SCDATA + "doororders"), kpi(item)))
 
 
