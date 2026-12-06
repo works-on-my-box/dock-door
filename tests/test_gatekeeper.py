@@ -1,27 +1,37 @@
 """The gatekeeper of the online demo (gatekeeper/gatekeeper.py) on stub seats: no SCO and no Docker needed. A stub seat
 is a small web server that answers like a seat - a page, the supplier link, door/today, POST demo/start-over, POST
 demo/seat - and keeps every request it got. The times are the same rules with short settings (a signal every second,
-set free after 2 s without one, a lease of at most 6 s), so the file takes about 20 seconds.
+set free after 2 s without one, a lease of at most 6 s), so the file takes about 30 seconds.
 
 Two seats: two browsers at once get two different seats; a third gets the waiting page with its place and longest wait
 and then the seat set free, only after that seat started over; a seat with no signal is set free and only that seat
 starts over; a lease ends at its ceiling even with signals; a forged, edited or old cookie gets no seat; the supplier
 link opens in the same seat; visitors can neither call demo/seat nor pass its key. One seat: a seat whose start over
-failed is not given; the line is first come, first served; a place nobody refreshes is dropped.
+failed is not given; the line is first come, first served; a place nobody refreshes is dropped. The supplier page's
+API calls, made without cookies: a call with the token of a seat's answer goes to that seat while the same lease lives,
+else to no seat. SIGUSR1: every free seat starts over again before it is given, a held seat keeps its visitor;
+/_gk/health gives the state of each seat. docker-compose.demo.yml: the gatekeeper listens only on its fixed address
+in its own network front.
 Run alone: python3 -B tests/run.py test_gatekeeper.py (or ./test.sh test_gatekeeper.py).
 """
 import base64
 import http.client
+import ipaddress
 import json
 import os
 import re
+import secrets
+import signal
+import socket
 import subprocess
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-GATEKEEPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gatekeeper", "gatekeeper.py")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GATEKEEPER = os.path.join(ROOT, "gatekeeper", "gatekeeper.py")
+SUPPLIER_API = "/api/dock-door/supplier/"
 START_OVER = "/api/dock-door/demo/start-over"
 SEAT_PATH = "/api/dock-door/demo/seat"
 KEY = "test-seat-key"
@@ -32,8 +42,11 @@ IDLE, LEASE = 2.0, 6.0
 class Stub:
     """A stub seat: answers like a seat, keeps every request (time, method, path, headers, body)."""
 
-    def __init__(self, name, delay=0.0, fail_first=False):
+    def __init__(self, name, delay=0.0, fail_first=False, tokens=False):
         self.name, self.delay, self.fail_first = name, delay, fail_first
+        # tokens: door/today gives the link of a supplier question, with a new token after each start over, as the app
+        # does; the supplier API answers only the current token
+        self.tokens, self.token = tokens, None
         self.calls, self.lock = [], threading.Lock()
         stub = self
 
@@ -67,6 +80,8 @@ class Stub:
                 code, ctype, body = 500, "application/json", b'{"error": "not yet"}'
             else:
                 time.sleep(self.delay)
+                if self.tokens:
+                    self.token = secrets.token_hex(16)
                 ctype, body = "application/json", b"{}"
             call["done"] = time.time()
         elif h.command == "POST" and path == SEAT_PATH:
@@ -81,7 +96,15 @@ class Stub:
             body = "<html><body><p>Sam's page of seat {}</p></body></html>".format(self.name).encode()
             headers.append(("Set-Cookie", "CSPSESSIONID-SP-52773-UdCSP={}; path=/".format(self.name)))
         elif path == "/api/dock-door/door/today":
-            ctype, body = "application/json", json.dumps({"seat": self.name}).encode()
+            today = {"seat": self.name}
+            if self.tokens:
+                today["supplierPage"] = "/dock-door/supplier/" + self.token
+            ctype, body = "application/json", json.dumps(today).encode()
+        elif path.startswith(SUPPLIER_API):
+            if self.token and path[len(SUPPLIER_API):].split("/", 1)[0] == self.token:
+                ctype, body = "application/json", json.dumps({"seat": self.name, "question": self.token}).encode()
+            else:
+                code, ctype, body = 404, "application/json", b'{"error": "no such question"}'
         else:
             code, ctype, body = 404, "application/json", b"{}"
         h.send_response(code)
@@ -211,6 +234,9 @@ def beating(browser, stop, every=0.3):
 def run(t):
     two_seats(t)
     one_seat(t)
+    supplier_calls(t)
+    restart_signal(t)
+    compose_front(t)
 
 
 def two_seats(t):
@@ -375,6 +401,164 @@ def one_seat(t):
                 len([x for x in s.got("POST", START_OVER) if x["at"] <= seated.get("c", (0, None))[0]]))
     finally:
         stop.set()
+        p.terminate()
+        p.wait(10)
+        s.close()
+
+
+def supplier_calls(t):
+    """The supplier page calls its API without cookies (supplier.js: credentials "omit"): a call with the token of a
+    supplier link a seat gave in a JSON answer goes to that seat while the same lease lives, else to no seat (409)."""
+    s4, s5 = Stub("s4", tokens=True), Stub("s5", tokens=True)
+    stubs = {"s4": s4, "s5": s5}
+    p, port, lines = start([s4, s5], IDLE_SECONDS="1.5", LEASE_SECONDS="30")
+    stop, stop_a = threading.Event(), threading.Event()
+
+    def reached():
+        """The calls of the supplier page (browser q) each seat got."""
+        return {n: [x["method"] + " " + x["path"] for x in s.got(browser="q")] for n, s in stubs.items()}
+
+    try:
+        until(lambda: health(port)["ready"] == 2, 15)
+        a, b, c, q = (Browser(port, n) for n in "abcq")  # q: the supplier page, which sends no cookie
+        sa, sb = seat_of(a.page()), seat_of(b.page())
+        t.check("supplier page: two browsers, two seats", ["s4", "s5"], sorted([sa or "", sb or ""]))
+        if sorted([sa or "", sb or ""]) != ["s4", "s5"]:
+            return
+        for x, ev in ((a, stop_a), (b, stop)):
+            threading.Thread(target=beating, args=(x, ev), daemon=True).start()
+        ta, tb = stubs[sa].token, stubs[sb].token
+        early = q.api(SUPPLIER_API + ta)  # no answer of the seat gave this token yet
+        a.api("/api/dock-door/door/today")
+        b.api("/api/dock-door/door/today")
+        made_up = q.api(SUPPLIER_API + secrets.token_hex(16))
+        t.check("supplier page: a token no seat's answer gave (not given yet, made up) takes no seat (409)",
+                (409, "noSeat", 409), (early[0], json.loads(early[2]).get("reason"), made_up[0]))
+        got = [q.api(SUPPLIER_API + ta), q.api(SUPPLIER_API + ta + "/answer", method="POST"), q.api(SUPPLIER_API + tb)]
+        t.check("supplier page: a call without a cookie goes to the seat whose answer gave its token (GET, POST, both seats)",
+                ([200, 200, 200], [sa, sa, sb]), ([x[0] for x in got], [json.loads(x[2]).get("seat") for x in got]))
+        t.check("supplier page: the token of one seat reaches only that seat; the caller gets no cookie",
+                ({sa: ["GET " + SUPPLIER_API + ta, "POST " + SUPPLIER_API + ta + "/answer"], sb: ["GET " + SUPPLIER_API + tb]}, {}),
+                (reached(), q.jar))
+        own = a.api(SUPPLIER_API + tb)
+        t.check("supplier page: with a seat cookie the call stays in that seat (the other seat's token: 404 there)",
+                (404, 1, 0), (own[0], len(stubs[sa].got(path=SUPPLIER_API + tb, browser="a")), len(stubs[sb].got(browser="a"))))
+
+        # A's tab is closed: its seat is set free, starts over (a new token in the app) and is given to C
+        stop_a.set()
+        until(lambda: len(stubs[sa].got("POST", START_OVER)) == 2 and health(port)["ready"] == 1, 8)
+        freed = stubs[sa].got("POST", START_OVER)[-1]["at"]
+        after_end = q.api(SUPPLIER_API + ta)
+        sc = seat_of(c.page())
+        after_new = q.api(SUPPLIER_API + ta)
+        still = q.api(SUPPLIER_API + tb)
+        t.check("supplier page: after the lease ends its token reaches no seat, even with a new visitor in that seat (409);"
+                " the token of a lease that lives still does", (sa, 409, 409, 0, 200),
+                (sc, after_end[0], after_new[0], len([x for x in stubs[sa].got(browser="q") if x["at"] > freed]), still[0]))
+    finally:
+        stop.set()
+        stop_a.set()
+        p.terminate()
+        p.wait(10)
+        s4.close()
+        s5.close()
+
+
+def restart_signal(t):
+    """SIGUSR1, what the host sends after it recreated a seat from its image: every free seat starts over again before
+    it is given; a held seat keeps its visitor. /_gk/health gives the state of each seat, seat 1 first."""
+    s6, s7 = Stub("s6", delay=1.0), Stub("s7", delay=1.0)
+    stubs, number = {"s6": s6, "s7": s7}, {"s6": 1, "s7": 2}
+    p, port, lines = start([s6, s7], LEASE_SECONDS="30")
+    stop = threading.Event()
+    free = None
+    try:
+        until(lambda: health(port)["ready"] == 2, 15)
+        first = health(port).get("states")
+        a, b = Browser(port, "a"), Browser(port, "b")
+        sa = seat_of(a.page())
+        t.check("SIGUSR1: a browser gets a seat", True, sa in stubs)
+        if sa not in stubs:
+            return
+        threading.Thread(target=beating, args=(a, stop), daemon=True).start()
+        free = "s7" if sa == "s6" else "s6"
+
+        def states(held, other):
+            return [held if n == sa else other for n in ("s6", "s7")]
+
+        t.check("health: the state of each seat, seat 1 first (both ready, then one leased)",
+                (["ready", "ready"], states("leased", "ready")), (first, health(port).get("states")))
+        os.kill(p.pid, signal.SIGUSR1)
+        until(lambda: len(stubs[free].got("POST", START_OVER)) == 2, 3)
+        during = health(port).get("states")
+        w = b.page()
+        t.check("SIGUSR1: every free seat starts over again, the held seat does not", (2, 1),
+                (len(stubs[free].got("POST", START_OVER)), len(stubs[sa].got("POST", START_OVER))))
+        t.check("SIGUSR1: meanwhile the free seat is given to nobody (health: resetting; a new browser waits)",
+                (states("leased", "resetting"), None, 1), (during, seat_of(w), waiting(w) and waiting(w)[0]))
+        seated = {}
+        threading.Thread(target=poll, args=(b, stop, 0.1, seated), daemon=True).start()
+        until(lambda: "b" in seated, 5)
+        again, first_b = stubs[free].got("POST", START_OVER), stubs[free].got(browser="b")
+        t.check("SIGUSR1: the free seat is given only after its new start over ended", (free, True),
+                (seated.get("b", (0, None))[1], bool(first_b) and len(again) == 2 and first_b[0]["at"] >= again[-1].get("done", 1e18)))
+        status, info = a.beat()
+        t.check("SIGUSR1: the visitor of the held seat keeps it (signal, page, health)",
+                (200, number[sa], sa, ["leased", "leased"]), (status, info.get("seat"), seat_of(a.page()), health(port).get("states")))
+    finally:
+        stop.set()
+        p.terminate()
+        p.wait(10)
+        s6.close()
+        s7.close()
+    t.check("SIGUSR1: the log names the free seat started over again", True,
+            bool(free) and any("SIGUSR1: free seats {} to be started over again".format(number[free]) in x for x in lines))
+
+
+def compose_front(t):
+    """docker-compose.demo.yml, read as text (the tests need no Docker): the gatekeeper listens on HOST, its own fixed
+    address in its network front, inside the fixed subnet of front and not its gateway; its health check asks that
+    address; the seats' networks are internal. And the gatekeeper answers only on HOST."""
+    with open(os.path.join(ROOT, "docker-compose.demo.yml"), encoding="utf-8") as f:
+        text = f.read()
+
+    def first(pattern, where, flags=re.M):
+        m = re.search(pattern, where, flags)
+        return m.group(1) if m else None
+
+    gk = first(r"^  gatekeeper:\n(.*?)^  \S", text, re.M | re.S) or ""
+    front = first(r"^  front:\n((?:    .*\n)*)", text) or ""
+    host = first(r"^ +HOST: \$\{DEMO_FRONT_IP:-([^}]+)\}\s*$", gk)
+    own = first(r'^ +front: \{ipv4_address: "\$\{DEMO_FRONT_IP:-([^}]+)\}"\}\s*$', gk)
+    probe = first(r"http://\$\{DEMO_FRONT_IP:-([^}]+)\}:8080/_gk/health", gk)
+    subnet = first(r'subnet: "\$\{DEMO_FRONT_SUBNET:-([^}]+)\}"', front)
+    try:
+        net, addr = ipaddress.ip_network(subnet), ipaddress.ip_address(host)
+        inside = addr in net and addr not in (net.network_address, net.broadcast_address, next(net.hosts()))
+    except (TypeError, ValueError):
+        inside = False
+    t.check_map("compose: the gatekeeper listens only on its fixed address in its own network front",
+                {"HOST is its address in front": True, "health check on that address": True,
+                 "address inside the subnet of front, not its gateway": True, "front not internal": True,
+                 "gatekeeper on the four seat networks": ["seat1", "seat2", "seat3", "seat4"],
+                 "seat networks internal": ["1", "2", "3", "4"]},
+                {"HOST is its address in front": host is not None and host == own, "health check on that address": probe == host,
+                 "address inside the subnet of front, not its gateway": inside, "front not internal": bool(front) and "internal" not in front,
+                 "gatekeeper on the four seat networks": re.findall(r"^      (seat\d): \{\}\s*$", gk, re.M),
+                 "seat networks internal": re.findall(r"^  seat(\d): \{internal: true\}\s*$", text, re.M)})
+
+    s = Stub("s9")
+    p, port, lines = start([s])
+    try:
+        until(lambda: health(port)["ready"] == 1, 5)
+        try:
+            socket.create_connection(("127.0.0.2", port), timeout=2).close()
+            other = "answers"
+        except OSError:
+            other = "refused"
+        t.check("gatekeeper: it answers only on HOST (127.0.0.1 here), not on another address of the machine",
+                ("refused", 1), (other, health(port)["seats"]))
+    finally:
         p.terminate()
         p.wait(10)
         s.close()
