@@ -117,7 +117,7 @@ ClassMethod Open(uid As %String, process As %String = "", silentMinutes As %Inte
 /// What the issue waits for has happened: $lb(outcome, by, note) with outcome answered (by the supplier's name), arrived,
 /// closed (closed some other way), reset (the issue is gone), ask_again (Sam asks the supplier again, the issue back
 /// from him), call_first (Sam asked to call the supplier first) or silent (the due time is over on the warehouse
-/// clock); "" while nothing has.
+/// clock, or the answer came after it and the issue has not gone to Sam yet); "" while nothing has.
 ClassMethod Outcome(uid As %String, due As %String = "") As %List
 {
     set id = ..IssueId(uid)
@@ -137,6 +137,10 @@ ClassMethod Outcome(uid As %String, due As %String = "") As %List
     &sql(SELECT TOP 1 answeredBy, %ODBCOUT(answeredAt), %ODBCOUT(newEta), source, reason
          INTO :by, :at, :eta, :source, :reason FROM SC_Data.SupplierAnswer WHERE issueId = :uid ORDER BY ID DESC)
     if SQLCODE = 0 {
+        // an answer given after the due time: the supplier was silent until then, so the issue goes to Sam at the due
+        // time first (HandToSam) and the answer closes it after that - the same on the recorded day whether the process
+        // reaches its wait before the answer is played or after it
+        if (due '= "") && (at ] due) quit $lb("silent")
         set when = " ("_source_", "_..Day(at)_" "_$extract($piece(at, " ", 2), 1, 5)_")"
         quit:(reason = "refused line") $lb("answered", by, $extract("Replacement on "_..Day(eta)_" from "_by_when_" for the line turned back at the door", 1, 512))
         // the date the truck was promised, as the question and the supplier's page give it (not the time of arrival
