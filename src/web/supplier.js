@@ -87,7 +87,15 @@
     const box = el("div", "truck" + (t.state === "Missed" || refused ? " missed" : ""));
     box.append(el("h3", null, "Truck " + t.shipmentId.slice(0, 8), el("span", "state", stateText(t))));
     const what = t.lines.map(l => l.quantity + " " + l.name + (l.expirationDate ? " (expires " + dm(l.expirationDate) + ")" : "")).join(", ");
-    box.append(el("div", "note", "Promised " + dm(t.promised) + ", expected " + dm(t.eta) + ". " + what));
+    // the estimate of the arrival in SCO (ETA) only while it is still ahead: a truck that has come shows its arrival,
+    // a truck past its estimate says it has not come (in the snapshot 77 of the 110 trucks on the way are estimated
+    // before their promised day)
+    const today = String(d.now || "").slice(0, 10), eta = String(t.eta || "").slice(0, 10);
+    const when = t.arrived ? ", arrived " + dm(t.arrived)
+      : !eta ? ""
+      : eta < today ? "; the warehouse expected it " + dm(eta) + ", and it has not come"
+      : ", expected " + dm(eta);
+    box.append(el("div", "note", "Promised " + dm(t.promised) + when + ". " + what));
     if (!q.readOnly) box.append(form(t, rules, refused));
     if (note) box.append(el("div", "done", note));
     return box;
