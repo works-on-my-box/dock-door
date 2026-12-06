@@ -78,6 +78,32 @@ ClassMethod AddGate()
     write "Production hosts of the dock door scans: ", $select($$$ISOK(sc): "added", 1: $system.Status.GetErrorText(sc)), !
 }
 
+/// On zpm "uninstall dock-door", before the app classes go (module.xml): the app's seven hosts leave the SCO production,
+/// so that none is left without its class, and its five web applications are deleted. The data in SCO, the KPIs, the
+/// dashboard and the users sam and scanner stay.
+ClassMethod Remove() As %Status
+{
+    set names = $lb("DockDoor.Humidity.Service", "DockDoor.Supplier.AskProcess", "DockDoor.Supplier.Wait", "DockDoor.Supplier.Service",
+        "DockDoor.Supplier.Timer", "DockDoor.Gate.Service", "DockDoor.Gate.Receive")
+    set prod = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction")
+    set removed = 0
+    for i = prod.Items.Count():-1:1 {
+        if $listfind(names, prod.Items.GetAt(i).Name) do prod.Items.RemoveAt(i) set removed = removed + 1
+    }
+    set sc = prod.%Save()
+    if $$$ISOK(sc) set sc = prod.SaveToClass()
+    if $$$ISOK(sc) set sc = ##class(Ens.Director).UpdateProduction()
+    write "Production hosts of the app removed: ", removed, ", ", $select($$$ISOK(sc): "production updated", 1: $system.Status.GetErrorText(sc)), !
+    new $namespace
+    set $namespace = "%SYS"
+    for app = "/dock-door", "/api/dock-door", "/csp/dock-door", "/api/dock-door/supplier", "/dock-door/supplier" {
+        continue:'##class(Security.Applications).Exists(app)
+        set dsc = ##class(Security.Applications).Delete(app)
+        write "Web application ", app, ": ", $select($$$ISOK(dsc): "deleted", 1: $system.Status.GetErrorText(dsc)), !
+    }
+    quit sc
+}
+
 /// The recorded answers of the day, <var>dir</var>/recorded-answers.json (DockDoor.Day). The recorded day begins when
 /// the container runs (DockDoor.Supplier.Timer), not in the image. A supplier page opens from the link of one question,
 /// made when the process asks (DockDoor.Supplier.Ask.Question), not from a token of the supplier.

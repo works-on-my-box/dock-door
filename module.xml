@@ -37,6 +37,10 @@
            the scanner's users, the web applications, the humidity feed, the supplier process and the scans of the door
            in the SCO production; the recorded day of the door begins when the production's timer first runs -->
       <Invoke Class="DockDoor.Setup" Method="Run" Phase="Configure" When="After" CheckStatus="true"><Arg>${mgrdir}dock-door</Arg><Arg>${root}dataset</Arg></Invoke>
+
+      <!-- on uninstall, before the app classes go: the app's hosts leave the SCO production, so that none is left
+           without its class, and its web applications are deleted; the data, the KPIs, the dashboard and the users stay -->
+      <Invoke Class="DockDoor.Setup" Method="Remove" Phase="Unconfigure" When="Before"/>
     </Module>
   </Document>
 </Export>
