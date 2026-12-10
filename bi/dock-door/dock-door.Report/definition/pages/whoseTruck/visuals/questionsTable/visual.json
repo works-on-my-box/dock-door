@@ -1,0 +1,162 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.7.0/schema.json",
+  "name": "questionsTable",
+  "position": {
+    "x": 16,
+    "y": 548,
+    "z": 4000,
+    "height": 156,
+    "width": 1248,
+    "tabOrder": 4000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Call order"
+                }
+              },
+              "queryRef": "Whose truck to call first.Call order",
+              "nativeQueryRef": "Call order"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Truck"
+                }
+              },
+              "queryRef": "Whose truck to call first.Truck",
+              "nativeQueryRef": "Truck"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Supplier"
+                }
+              },
+              "queryRef": "Whose truck to call first.Supplier",
+              "nativeQueryRef": "Supplier"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Issue status"
+                }
+              },
+              "queryRef": "Whose truck to call first.Issue status",
+              "nativeQueryRef": "Issue status"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Question in SCO"
+                }
+              },
+              "queryRef": "Whose truck to call first.Question in SCO",
+              "nativeQueryRef": "Question in SCO"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "New date"
+                }
+              },
+              "queryRef": "Whose truck to call first.New date",
+              "nativeQueryRef": "New date"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Answered at"
+                }
+              },
+              "queryRef": "Whose truck to call first.Answered at",
+              "nativeQueryRef": "Answered at"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Whose truck to call first"
+                  }
+                },
+                "Property": "Call order"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'The question to the supplier of each missing truck, as SCO keeps it'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

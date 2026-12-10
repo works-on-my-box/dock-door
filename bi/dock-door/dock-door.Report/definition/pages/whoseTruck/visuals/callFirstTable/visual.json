@@ -1,0 +1,190 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.7.0/schema.json",
+  "name": "callFirstTable",
+  "position": {
+    "x": 312,
+    "y": 16,
+    "z": 2000,
+    "height": 300,
+    "width": 952,
+    "tabOrder": 2000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Call order"
+                }
+              },
+              "queryRef": "Whose truck to call first.Call order",
+              "nativeQueryRef": "Call order"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Truck"
+                }
+              },
+              "queryRef": "Whose truck to call first.Truck",
+              "nativeQueryRef": "Truck"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Supplier"
+                }
+              },
+              "queryRef": "Whose truck to call first.Supplier",
+              "nativeQueryRef": "Supplier"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Days past the window"
+                }
+              },
+              "queryRef": "Whose truck to call first.Days past the window",
+              "nativeQueryRef": "Days past the window"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Part under the floor"
+                }
+              },
+              "queryRef": "Whose truck to call first.Part under the floor",
+              "nativeQueryRef": "Part under the floor"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Usable now"
+                }
+              },
+              "queryRef": "Whose truck to call first.Usable now",
+              "nativeQueryRef": "Usable now"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Floor"
+                }
+              },
+              "queryRef": "Whose truck to call first.Floor",
+              "nativeQueryRef": "Floor"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "Short by"
+                }
+              },
+              "queryRef": "Whose truck to call first.Short by",
+              "nativeQueryRef": "Short by"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Whose truck to call first"
+                    }
+                  },
+                  "Property": "On the truck"
+                }
+              },
+              "queryRef": "Whose truck to call first.On the truck",
+              "nativeQueryRef": "On the truck"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Whose truck to call first"
+                  }
+                },
+                "Property": "Call order"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Whose truck to call first today: trucks past their window, the part furthest below its floor first'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

@@ -1,0 +1,92 @@
+table 'Late shipments'
+
+	column SupplierId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: SupplierId
+
+		annotation SummarizationSetBy = User
+
+	column Supplier
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Supplier
+
+		annotation SummarizationSetBy = User
+
+	column TruckId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: TruckId
+
+		annotation SummarizationSetBy = User
+
+	column Truck
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Truck
+
+		annotation SummarizationSetBy = User
+
+	column 'Purchase order'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: PurchaseOrder
+
+		annotation SummarizationSetBy = User
+
+	column State
+		dataType: string
+		summarizeBy: none
+		sourceColumn: State
+
+		annotation SummarizationSetBy = User
+
+	column Promised
+		dataType: dateTime
+		formatString: ddd d mmm yyyy hh:nn
+		summarizeBy: none
+		sourceColumn: Promised
+
+		annotation SummarizationSetBy = User
+
+	column Arrived
+		dataType: dateTime
+		formatString: ddd d mmm yyyy hh:nn
+		summarizeBy: none
+		sourceColumn: Arrived
+
+		annotation SummarizationSetBy = User
+
+	column 'Expected (ETA)'
+		dataType: dateTime
+		formatString: ddd d mmm yyyy hh:nn
+		summarizeBy: none
+		sourceColumn: Expected
+
+		annotation SummarizationSetBy = User
+
+	column 'Days late'
+		dataType: double
+		formatString: 0.0
+		summarizeBy: none
+		sourceColumn: DaysLate
+
+		annotation SummarizationSetBy = User
+
+	partition 'Late shipments' = m
+		mode: import
+		source =
+				let
+				    // InterSystems IRIS ODBC driver, no DSN: host, superserver port and namespace are the parameters Host, Port, Namespace
+				    Source = Odbc.DataSource("driver={InterSystems IRIS ODBC35};server=" & Host & ";port=" & Port & ";database=" & Namespace, [HierarchicalNavigation = true]),
+				    Catalogs = Table.SelectRows(Source, each [Kind] = "Database"),
+				    Schemas = if Table.IsEmpty(Catalogs) then Source else Catalogs{0}[Data],
+				    View = Schemas{[Name = "DockDoor_BI"]}[Data]{[Name = "LateShipments"]}[Data],
+				    Typed = Table.TransformColumnTypes(View, {{"SupplierId", type text}, {"Supplier", type text}, {"TruckId", type text}, {"Truck", type text}, {"PurchaseOrder", type text}, {"State", type text}, {"Promised", type datetime}, {"Arrived", type datetime}, {"Expected", type datetime}, {"DaysLate", type number}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

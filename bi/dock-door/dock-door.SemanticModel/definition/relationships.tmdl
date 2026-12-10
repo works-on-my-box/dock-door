@@ -1,0 +1,7 @@
+relationship dae2aa25-0881-4b52-b0b2-ca7cafe64e28
+	fromColumn: 'Whose truck to call first'.SupplierId
+	toColumn: Suppliers.SupplierId
+
+relationship 9282ebb4-5b21-487c-85ba-df00e28977c9
+	fromColumn: 'Late shipments'.SupplierId
+	toColumn: Suppliers.SupplierId

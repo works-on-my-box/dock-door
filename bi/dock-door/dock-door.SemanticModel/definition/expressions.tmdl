@@ -1,0 +1,14 @@
+/// the host of SCO (InterSystems IRIS)
+expression Host = "localhost" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]
+
+	annotation PBI_ResultType = Text
+
+/// the superserver port of SCO (./setup.sh: SUPERSERVER_PORT, default 1975)
+expression Port = "1975" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]
+
+	annotation PBI_ResultType = Text
+
+/// the namespace of SCO
+expression Namespace = "SC" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]
+
+	annotation PBI_ResultType = Text

@@ -1,0 +1,74 @@
+table Suppliers
+
+	measure 'On-time delivery' = DIVIDE(SUM(Suppliers[On time]), SUM(Suppliers[Delivered]))
+		formatString: 0.00%
+
+	column SupplierId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: SupplierId
+
+		annotation SummarizationSetBy = User
+
+	column Supplier
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Supplier
+
+		annotation SummarizationSetBy = User
+
+	column Delivered
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Delivered
+
+		annotation SummarizationSetBy = User
+
+	column 'On time'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: OnTime
+
+		annotation SummarizationSetBy = User
+
+	column 'Late deliveries'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Late
+
+		annotation SummarizationSetBy = User
+
+	column 'On the way'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: InTransit
+
+		annotation SummarizationSetBy = User
+
+	column 'Past the promised time'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: PastPromised
+
+		annotation SummarizationSetBy = User
+
+	partition Suppliers = m
+		mode: import
+		source =
+				let
+				    // InterSystems IRIS ODBC driver, no DSN: host, superserver port and namespace are the parameters Host, Port, Namespace
+				    Source = Odbc.DataSource("driver={InterSystems IRIS ODBC35};server=" & Host & ";port=" & Port & ";database=" & Namespace, [HierarchicalNavigation = true]),
+				    Catalogs = Table.SelectRows(Source, each [Kind] = "Database"),
+				    Schemas = if Table.IsEmpty(Catalogs) then Source else Catalogs{0}[Data],
+				    View = Schemas{[Name = "DockDoor_BI"]}[Data]{[Name = "Suppliers"]}[Data],
+				    Typed = Table.TransformColumnTypes(View, {{"SupplierId", type text}, {"Supplier", type text}, {"Delivered", Int64.Type}, {"OnTime", Int64.Type}, {"Late", Int64.Type}, {"InTransit", Int64.Type}, {"PastPromised", Int64.Type}})
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

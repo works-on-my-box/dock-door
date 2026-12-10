@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "dock-door"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "3d53f3d3-85d0-40e8-835a-51b4b244179f"
+  }
+}
