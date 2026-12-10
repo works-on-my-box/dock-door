@@ -1,7 +1,8 @@
 /// One-step setup of the Dock Door application inside the SCO namespace (SC):
 /// loads the CrunchCo data (the contest snapshot of Friday 11 Dec) and sets the app's asOf to its day, rebuilds the SCO
-/// cubes and deploys the Business KPI definitions, creates Sam's user and the web applications of the page, the API and
-/// IRIS BI, and adds the humidity feed to the SCO production. Usage: do ##class(DockDoor.Setup).Run("/opt/dock-door"),
+/// cubes and deploys the Business KPI definitions, creates Sam's user, the user of the Power BI report
+/// (DockDoor.BI.Report) and the web applications of the page, the API and IRIS BI, and adds the humidity feed to the
+/// SCO production. Usage: do ##class(DockDoor.Setup).Run("/opt/dock-door"),
 /// the folder with src/, data/, tools/ and the data fetched by the Docker build (dataset/).
 /// Sam's password: dockdoor; another one is set after the build by SamPassword (./setup.sh with
 /// SAM_PASSWORD). The page signs in as Sam by itself unless DEMO_LOGIN is 0.
@@ -33,6 +34,7 @@ ClassMethod Run(root As %String = "/opt/dock-door", source As %String = "") As %
     do ..BuildCubes()
     do ..LoadKpis(root_"/src/kpi")
     do ..CreateSam(..#SAMPASSWORD)
+    do ##class(DockDoor.BI.Report).CreateUser()
     do ..CreateWebApp()
     do ..CreatePageApp(root_"/src/web/")
     do ..DemoLogin($system.Util.GetEnviron("DEMO_LOGIN") '= "0", ..#SAMPASSWORD)
