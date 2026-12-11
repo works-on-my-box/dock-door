@@ -1,21 +1,31 @@
 """The gatekeeper of the online demo (gatekeeper/gatekeeper.py) on stub seats: no SCO and no Docker needed. A stub seat
 is a small web server that answers like a seat - a page, the supplier link, door/today, POST demo/start-over, POST
 demo/seat - and keeps every request it got. The times are the same rules with short settings (a signal every second,
-set free after 2 s without one, a lease of at most 6 s), so the file takes about 30 seconds.
+set free after 2 s when the page never signalled and 3.5 s after its last signal, a lease of at most 6 s), so the file
+takes about a minute.
 
-Two seats: two browsers at once get two different seats; a third gets the waiting page with its place and longest wait
-and then the seat set free, only after that seat started over; a seat with no signal is set free and only that seat
-starts over; a lease ends at its ceiling even with signals; a forged, edited or old cookie gets no seat; the supplier
-link opens in the same seat; visitors can neither call demo/seat nor pass its key. One seat: a seat whose start over
-failed is not given; the line is first come, first served; a place nobody refreshes is dropped. The supplier page's
-API calls, made without cookies: a call with the token of a seat's answer goes to that seat while the same lease lives,
-else to no seat. SIGUSR1: every free seat starts over again before it is given, a held seat keeps its visitor;
-/_gk/health gives the state of each seat. docker-compose.demo.yml: the gatekeeper listens only on its fixed address
-in its own network front.
+A browser here plays the scripts of the gatekeeper's pages: a page without a seat is the page of the claim, whose
+script posts /_gk/claim and, given a seat, loads the page again. Without scripts: 20 page requests of every kind take
+no seat and no place in line. Two seats: two browsers at once get two different seats; a third gets its place in line
+and the longest wait (honest for a seat whose page never signalled) and then the seat set free, only after that seat
+started over; a seat with no signal is set free and only that seat starts over; a lease ends at its ceiling even with
+signals; a forged, edited or old cookie gets no seat; the supplier link opens in the same seat; visitors can neither
+call demo/seat nor pass its key. One seat: a seat whose start over failed is not given; the line is first come, first
+served; a place nobody asks for again is dropped. The rules of a lease: a seat whose page signalled is held for
+IDLE_SECONDS without a signal, not FIRST_SIGNAL_SECONDS. The supplier page, without cookies: the page, its files (by the
+token in their Referer) and its API calls go to the seat whose answer gave the token while the same lease lives, else to
+no seat; the page gets no script of the signal. One address (CF-Connecting-IP) holds at most SEATS_PER_ADDRESS seats;
+the log line of a seat given names the page, a hash of the address and the User-Agent. Only the paths of the app and of
+the gatekeeper go on. One "Start over" at a time (429); at most SEAT_REQUESTS requests to a seat at once (429 after
+5 s); a connection that sends nothing is closed after HANDLER_TIMEOUT. No thread for a start over: the seat waits
+"down" and is tried again; an error in a round of the leases does not stop the next. SIGUSR1: every free seat starts
+over again before it is given, a held seat keeps its visitor; /_gk/health gives the state of each seat.
+docker-compose.demo.yml: the gatekeeper listens only on its fixed address in its own network front.
 Run alone: python3 -B tests/run.py test_gatekeeper.py (or ./test.sh test_gatekeeper.py).
 """
 import base64
 import http.client
+import importlib.util
 import ipaddress
 import json
 import os
@@ -34,16 +44,17 @@ GATEKEEPER = os.path.join(ROOT, "gatekeeper", "gatekeeper.py")
 SUPPLIER_API = "/api/dock-door/supplier/"
 START_OVER = "/api/dock-door/demo/start-over"
 SEAT_PATH = "/api/dock-door/demo/seat"
+SLOW = "/api/dock-door/slow"
 KEY = "test-seat-key"
 AUTH = "sam:door"
-IDLE, LEASE = 2.0, 6.0
+FIRST, IDLE, LEASE = 2.0, 3.5, 6.0
 
 
 class Stub:
     """A stub seat: answers like a seat, keeps every request (time, method, path, headers, body)."""
 
-    def __init__(self, name, delay=0.0, fail_first=False, tokens=False):
-        self.name, self.delay, self.fail_first = name, delay, fail_first
+    def __init__(self, name, delay=0.0, fail_first=False, tokens=False, slow=0.0):
+        self.name, self.delay, self.fail_first, self.slow = name, delay, fail_first, slow
         # tokens: door/today gives the link of a supplier question, with a new token after each start over, as the app
         # does; the supplier API answers only the current token
         self.tokens, self.token = tokens, None
@@ -86,6 +97,9 @@ class Stub:
             call["done"] = time.time()
         elif h.command == "POST" and path == SEAT_PATH:
             ctype, body = "application/json", call["body"]
+        elif path == SLOW:
+            time.sleep(self.slow)
+            ctype, body = "application/json", b"{}"
         elif path == "/dock-door/":
             code, ctype, body = 302, "text/html", b""
             headers.append(("Location", self.url + "/dock-door/index.html"))
@@ -95,6 +109,8 @@ class Stub:
             ctype = "text/html; charset=utf-8"
             body = "<html><body><p>Sam's page of seat {}</p></body></html>".format(self.name).encode()
             headers.append(("Set-Cookie", "CSPSESSIONID-SP-52773-UdCSP={}; path=/".format(self.name)))
+        elif path.endswith(".css"):
+            ctype, body = "text/css", "/* seat {} */".format(self.name).encode()
         elif path == "/api/dock-door/door/today":
             today = {"seat": self.name}
             if self.tokens:
@@ -128,22 +144,25 @@ class Stub:
 
 
 class Browser:
-    """A browser of its own: its own cookies, no cookie shared with another."""
+    """A browser of its own: its own cookies, no cookie shared with another; it plays the scripts of the gatekeeper's
+    pages (the claim of a seat). <extra>: headers it sends with every request (an address, a User-Agent)."""
 
-    def __init__(self, port, name):
-        self.port, self.name, self.jar = port, name, {}
+    def __init__(self, port, name, extra=None):
+        self.port, self.name, self.jar, self.extra = port, name, {}, dict(extra or {})
 
-    def request(self, method, path, page=False, headers=None):
+    def request(self, method, path, page=False, headers=None, body=None):
         h = {"Accept": "text/html,application/xhtml+xml" if page else "application/json",
              "Sec-Fetch-Mode": "navigate" if page else "cors", "X-Test-Browser": self.name}
         if self.jar:
             h["Cookie"] = "; ".join(k + "=" + v for k, v in self.jar.items())
+        h.update(self.extra)
         h.update(headers or {})
+        h = {k: v for k, v in h.items() if v is not None}  # None: the header not sent (a client without Sec-Fetch headers)
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         try:
-            conn.request(method, path, body=b"" if method == "POST" else None, headers=h)
+            conn.request(method, path, body=body if body is not None else (b"" if method == "POST" else None), headers=h)
             r = conn.getresponse()
-            body = r.read().decode()
+            data = r.read().decode()
             got = {}
             for k, v in r.getheaders():
                 got[k.lower()] = v
@@ -153,12 +172,26 @@ class Browser:
                         self.jar.pop(name, None)
                     else:
                         self.jar[name] = rest.split(";", 1)[0]
-            return r.status, got, body
+            return r.status, got, data
         finally:
             conn.close()
 
-    def page(self, path="/dock-door/index.html"):
-        return self.request("GET", path, page=True)
+    def claim(self, path="/dock-door/index.html"):
+        return self.request("POST", "/_gk/claim", headers={"Content-Type": "application/json"},
+                            body=json.dumps({"path": path}).encode())
+
+    def page(self, path="/dock-door/index.html", raw=False):
+        """The page as a browser with scripts gets it: the page of the claim asks for a seat and, given one, loads the
+        page again. Without a seat: the claim's answer. raw: the page as a client without scripts gets it."""
+        answer = self.request("GET", path, page=True)
+        if raw or 'data-gk="claim"' not in answer[2]:
+            return answer
+        claimed = self.claim(path)
+        try:
+            seat = json.loads(claimed[2]).get("seat")
+        except ValueError:
+            seat = None
+        return self.request("GET", path, page=True) if seat else claimed
 
     def api(self, path, method="GET", headers=None):
         return self.request(method, path, headers=headers)
@@ -169,14 +202,19 @@ class Browser:
 
 
 def seat_of(answer):
-    m = re.search(r"seat (s\d)", answer[2])
+    m = re.search(r"seat (s\d+)", answer[2])
     return m.group(1) if m else None
 
 
 def waiting(answer):
-    """(place, longest wait in seconds or "") of a waiting page, else None."""
-    m = re.search(r'data-place="(\d+)" data-wait-seconds="(\d*)"', answer[2])
-    return (int(m.group(1)), int(m.group(2)) if m.group(2) else "") if m else None
+    """(place, longest wait in seconds or "") of a claim's answer without a seat, else None."""
+    try:
+        a = json.loads(answer[2])
+    except ValueError:
+        return None
+    if not isinstance(a, dict) or a.get("seat") or not a.get("place"):
+        return None
+    return a["place"], a["waitSeconds"] if a.get("waitSeconds") is not None else ""
 
 
 def until(cond, timeout, step=0.05):
@@ -191,8 +229,9 @@ def until(cond, timeout, step=0.05):
 
 def start(stubs, **settings):
     env = dict(os.environ, SEATS=",".join(s.url for s in stubs), HOST="127.0.0.1", PORT="0", HEARTBEAT_SECONDS="1",
-               IDLE_SECONDS=str(IDLE), LEASE_SECONDS=str(LEASE), TICK_SECONDS="0.1", RETRY_SECONDS="1", WAIT_REFRESH="1",
-               SEAT_AUTH=AUTH, SEAT_KEY=KEY, VIDEO_URL="https://video.example/dock-door", PYTHONDONTWRITEBYTECODE="1")
+               FIRST_SIGNAL_SECONDS=str(FIRST), IDLE_SECONDS=str(IDLE), LEASE_SECONDS=str(LEASE), TICK_SECONDS="0.1",
+               RETRY_SECONDS="1", WAIT_REFRESH="1", SEAT_AUTH=AUTH, SEAT_KEY=KEY, VIDEO_URL="https://video.example/dock-door",
+               PYTHONDONTWRITEBYTECODE="1")
     env.update(settings)
     p = subprocess.Popen([sys.executable, "-B", GATEKEEPER], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True)
@@ -206,6 +245,13 @@ def start(stubs, **settings):
     return p, int(m.group(1)), lines
 
 
+def stop_all(p, *stubs):
+    p.terminate()
+    p.wait(10)
+    for s in stubs:
+        s.close()
+
+
 def health(port):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
@@ -216,7 +262,7 @@ def health(port):
 
 
 def poll(browser, stop, every, out):
-    """A waiting page that refreshes itself: page requests until a seat comes (kept in out[browser.name])."""
+    """A visitor in line whose script asks again: page loads until a seat comes (kept in out[browser.name])."""
     while not stop.is_set():
         answer = browser.page()
         if seat_of(answer):
@@ -232,11 +278,46 @@ def beating(browser, stop, every=0.3):
 
 
 def run(t):
+    no_script(t)
     two_seats(t)
     one_seat(t)
+    lease_rules(t)
     supplier_calls(t)
+    address_limit(t)
+    paths_and_limits(t)
+    no_thread(t)
     restart_signal(t)
     compose_front(t)
+
+
+def no_script(t):
+    """Clients that run no script (scanners, link previews, crawlers, preloads): 20 page requests of every kind take no
+    seat and no place in line and reach no seat; a browser with scripts then gets the seat at once."""
+    s = Stub("s0")
+    p, port, lines = start([s])
+    try:
+        until(lambda: health(port)["ready"] == 1, 5)
+        kinds = [("GET", {"Sec-Fetch-Mode": "navigate", "Accept": "text/html"}), ("GET", {"Accept": "text/html,*/*", "Sec-Fetch-Mode": None}),
+                 ("HEAD", {"Sec-Fetch-Mode": "navigate"}), ("GET", {"Sec-Fetch-Mode": "navigate", "Sec-Purpose": "prefetch"})]
+        paths = ["/dock-door/", "/dock-door/index.html", "/dock-door/tasks", "/dock-door/supplier/" + "ab" * 16, "/dock-door"]
+        answers = []
+        for i in range(20):
+            method, headers = kinds[i % len(kinds)]
+            b = Browser(port, "bot{}".format(i))
+            answers.append((b.request(method, paths[i % len(paths)], headers=dict(headers, **{"User-Agent": "scanner/1.0"})), b.jar))
+        h = health(port)
+        t.check("no script: 20 page requests of a client that runs no script (GET, HEAD, prefetch; five paths) get the page of"
+                " the claim, no cookie; no seat taken, nobody in line, nothing reached the seat",
+                ([200] * 20, [True] * 15, [{}] * 20, (1, 0, 0), 0),
+                ([a[0] for a, _ in answers], ['data-gk="claim"' in a[2] for a, _ in answers if a[1].get("content-type", "").startswith("text/html") and a[2]],
+                 [jar for _, jar in answers], (h["ready"], h["leased"], h["waiting"]), len([c for c in s.calls if c["headers"].get("x-test-browser", "").startswith("bot")])))
+        b = Browser(port, "b", {"User-Agent": "Mozilla/5.0 (test) " + "x" * 120})
+        t.check("no script: a browser with scripts gets the seat at once (claim, then the page)", "s0", seat_of(b.page()))
+        given = [x for x in lines if "seat 1 given" in x]
+        t.check("no script: the log line of the seat given names the page, a hash of the address and the User-Agent (80 characters)",
+                (1, True), (len(given), bool(given) and bool(re.search(r'page /dock-door/index\.html, address [0-9a-f]{10}, agent "Mozilla/5\.0 \(test\) x{61}"$', given[0].strip()))))
+    finally:
+        stop_all(p, s)
 
 
 def two_seats(t):
@@ -297,14 +378,21 @@ def two_seats(t):
         t.check("gatekeeper: visitors cannot call demo/seat (any spelling, even with the key)", ([403, 403, 403], 1, 1),
                 (spellings, len(s1.got("POST", SEAT_PATH)), len(s2.got("POST", SEAT_PATH))))
 
-        # a third browser: the waiting page
+        # a third browser: the page of the claim, then its place in line
+        raw = c.page(raw=True)
+        t.check("gatekeeper: a page request without a seat gets the page of the claim - its script from a file, the video,"
+                " the rules of a lease - and no cookie", (200, True, True, True, True, {}),
+                (raw[0], 'data-gk="claim"' in raw[2], '<script src="/_gk/claim.js" defer></script>' in raw[2],
+                 'href="https://video.example/dock-door"' in raw[2], "held for 6 seconds at most, or 4 seconds with the tab hidden" in raw[2], c.jar))
+        status, headers, js = c.request("GET", "/_gk/claim.js")
+        t.check("gatekeeper: the script of the claim asks from a visible tab only, and again every WAIT_REFRESH while in line",
+                (200, "application/javascript", True, True, True),
+                (status, headers.get("content-type"), 'document.visibilityState !== "visible"' in js, "every = 1000," in js, "setTimeout(claim, every)" in js))
         w = c.page()
         place = waiting(w)
-        t.check("gatekeeper: a third browser gets the waiting page, first in line, no seat", (200, 1, None), (w[0], place and place[0], seat_of(w)))
-        t.check("gatekeeper: the waiting page gives the longest wait (lease left + start over budget)",
-                True, bool(place) and isinstance(place[1], int) and 15 < place[1] <= LEASE + 15)
-        t.check("gatekeeper: the waiting page refreshes itself and links the video", (True, True),
-                ('http-equiv="refresh"' in w[2], 'href="https://video.example/dock-door"' in w[2]))
+        t.check("gatekeeper: a third browser's claim gets its place in line, first, and no seat", (200, 1, None), (w[0], place and place[0], seat_of(w)))
+        t.check("gatekeeper: the longest wait is honest: the seat whose page never signalled is free after FIRST_SIGNAL_SECONDS"
+                " (2 s + start over budget 15 s), not after its lease (6 s)", True, bool(place) and isinstance(place[1], int) and 15 <= place[1] <= FIRST + 15)
         status, _, body = c.api("/api/dock-door/door/today")
         t.check("gatekeeper: an API call without a seat takes none (409)", (409, "noSeat"), (status, json.loads(body)["reason"]))
         t.check("gatekeeper: nothing of the waiting browser reached a seat", 0, len(s1.got(browser="c")) + len(s2.got(browser="c")))
@@ -318,7 +406,7 @@ def two_seats(t):
         answers = {}
         for name, v in forged.items():
             d.jar = {"dd_seat": v}
-            answers[name] = (seat_of(d.page()), d.api("/api/dock-door/door/today")[0])
+            answers[name] = (seat_of(d.page(raw=True)), d.api("/api/dock-door/door/today")[0])
         t.check("gatekeeper: a forged or edited cookie gets no seat and reaches no seat",
                 ({k: (None, 409) for k in forged}, 0), (answers, len(s1.got(browser="d")) + len(s2.got(browser="d"))))
 
@@ -332,14 +420,14 @@ def two_seats(t):
         time.sleep(0.3)
         threads.append(threading.Thread(target=poll, args=(e, stop, 0.1, seated), daemon=True))
         threads[-1].start()
-        until(lambda: "c" in seated, IDLE + 6)
+        until(lambda: "c" in seated, FIRST + 6)
         resets = stubs[sa].got("POST", START_OVER)
         t.check("gatekeeper: a seat with no signal is set free and only that seat starts over", (2, 1),
                 (len(resets), len(stubs[sb].got("POST", START_OVER))))
         freed = resets[-1]["at"] - granted if len(resets) == 2 else None
         # counted from the moment the seat was told its lease, a few ms after the lease began
-        t.check("gatekeeper: set free after IDLE without a signal (2 s, set free in 1.8-3.5 s)", True,
-                freed is not None and IDLE - 0.2 <= freed <= IDLE + 1.5)
+        t.check("gatekeeper: a seat whose page never signalled is set free after FIRST_SIGNAL_SECONDS (2 s, set free in 1.8-3.5 s)", True,
+                freed is not None and FIRST - 0.2 <= freed <= FIRST + 1.5)
         t.check("gatekeeper: the first in line gets the seat set free, the one after keeps waiting", (sa, False),
                 (seated.get("c", (0, None))[1], "e" in seated))
         first_c = stubs[sa].got(browser="c")
@@ -363,17 +451,15 @@ def two_seats(t):
                 True, all(x["at"] >= resets_b[-1].get("done", 1e18) for x in stubs[sb].got(browser="e")))
     finally:
         stop.set()
-        p.terminate()
-        p.wait(10)
-        s1.close()
-        s2.close()
-    t.check("gatekeeper: the log names each start over and each seat set free", (True, True),
-            (any("seat 1 started over in" in x for x in lines), any("set free: no signal" in x for x in lines)))
+        stop_all(p, s1, s2)
+    t.check("gatekeeper: the log names each start over and each seat set free, with its signals", (True, True, True),
+            (any("seat 1 started over in" in x for x in lines), any("set free: no signal from its page for" in x and "(0 signals)" in x for x in lines),
+             any("set free: held for" in x and not x.rstrip().endswith("(0 signals)") for x in lines)))
 
 
 def one_seat(t):
     s = Stub("s3", fail_first=True)
-    p, port, lines = start([s], IDLE_SECONDS="1.5")
+    p, port, lines = start([s], FIRST_SIGNAL_SECONDS="1.5")
     stop = threading.Event()
     try:
         down = until(lambda: health(port)["down"] == 1, 5)
@@ -384,7 +470,7 @@ def one_seat(t):
         until(lambda: health(port)["ready"] == 1, 5)
         t.check("one seat: the failed start over is tried again, then the seat is given", (2, "s3"),
                 (len(s.got("POST", START_OVER)), seat_of(a.page())))
-        # B, D, C in line; D never comes back; C refreshes far more often than B
+        # B, D, C in line; D never comes back; C asks far more often than B
         places = [waiting(x.page())[0] for x in (b, d, c)]
         t.check("one seat: the line is first come, first served", [1, 2, 3], places)
         seated = {}
@@ -393,22 +479,45 @@ def one_seat(t):
         for th in threads:
             th.start()
         until(lambda: "b" in seated, 8)
-        t.check("one seat: the seat set free goes to the first in line, not to the one who refreshes most", ("s3", False),
+        t.check("one seat: the seat set free goes to the first in line, not to the one who asks most", ("s3", False),
                 (seated.get("b", (0, None))[1], "c" in seated))
         until(lambda: "c" in seated, 8)
-        t.check("one seat: a place nobody refreshes is dropped; the next gets the seat", "s3", seated.get("c", (0, None))[1])
+        t.check("one seat: a place nobody asks for again is dropped; the next gets the seat", "s3", seated.get("c", (0, None))[1])
         t.check("one seat: each visitor got the seat only after a start over (failed, again, after A, after B)", 4,
                 len([x for x in s.got("POST", START_OVER) if x["at"] <= seated.get("c", (0, None))[0]]))
     finally:
         stop.set()
-        p.terminate()
-        p.wait(10)
-        s.close()
+        stop_all(p, s)
+
+
+def lease_rules(t):
+    """A seat whose page has signalled is held IDLE_SECONDS after its last signal (a tab hidden behind another), not
+    FIRST_SIGNAL_SECONDS; the waiting visitor is then told the end of the lease, not the rule of a silent page."""
+    s = Stub("s11")
+    p, port, lines = start([s], FIRST_SIGNAL_SECONDS="1", IDLE_SECONDS="3")
+    try:
+        until(lambda: health(port)["ready"] == 1, 5)
+        a, b = Browser(port, "a"), Browser(port, "b")
+        t.check("lease rules: a browser gets the seat", "s11", seat_of(a.page()))
+        last = time.time()
+        a.beat()
+        w = waiting(b.page())
+        held = until(lambda: health(port)["leased"] == 0, 6, 0.05) and time.time() - last
+        t.check("lease rules: after one signal the waiting visitor is told the end of the lease (6 s + 15 s), not 1 s", True,
+                bool(w) and isinstance(w[1], int) and LEASE + 15 - 1 <= w[1] <= LEASE + 15)
+        t.check("lease rules: after its last signal the seat is held IDLE_SECONDS (3 s, set free in 2.8-4 s), not FIRST_SIGNAL_SECONDS (1 s)",
+                True, bool(held) and 2.8 <= held <= 4.0)
+    finally:
+        stop_all(p, s)
+    t.check("lease rules: the log says it: no signal for 3 seconds (1 signal)", True,
+            any("seat 1 set free: no signal for 3 seconds (1 signal)" in x for x in lines))
 
 
 def supplier_calls(t):
     """The supplier page calls its API without cookies (supplier.js: credentials "omit"): a call with the token of a
-    supplier link a seat gave in a JSON answer goes to that seat while the same lease lives, else to no seat (409)."""
+    supplier link a seat gave in a JSON answer goes to that seat while the same lease lives, else to no seat (409).
+    The supplier page itself, opened by its link in another browser, and its files (the token in their Referer) go
+    there too: no seat taken, no cookie, no script of the signal."""
     s4, s5 = Stub("s4", tokens=True), Stub("s5", tokens=True)
     stubs = {"s4": s4, "s5": s5}
     p, port, lines = start([s4, s5], IDLE_SECONDS="1.5", LEASE_SECONDS="30")
@@ -444,6 +553,21 @@ def supplier_calls(t):
         t.check("supplier page: with a seat cookie the call stays in that seat (the other seat's token: 404 there)",
                 (404, 1, 0), (own[0], len(stubs[sa].got(path=SUPPLIER_API + tb, browser="a")), len(stubs[sb].got(browser="a"))))
 
+        # the supplier link in another browser: the page and its files by the token, no seat, no script of the signal
+        link = "/dock-door/supplier/" + ta
+        page = q.page(link)
+        referer = {"Referer": "https://dock-door.example" + link}
+        css, bare = q.request("GET", "/dock-door/page.css", headers=referer), q.request("GET", "/dock-door/page.css")
+        api_by_referer = q.request("GET", "/api/dock-door/door/today", headers=referer)
+        t.check("supplier page: its link in a browser without a seat opens the page in the seat that gave the token - no seat"
+                " taken, no cookie, no script of the signal; its files by the token in their Referer, not without it; no other"
+                " call of the seat by a Referer", (200, "supplier page of seat " + sa, False, {}, 2, (200, "/* seat " + sa + " */"), 409, 409),
+                (page[0], (re.search(r"supplier page of seat s\d", page[2]) or [""])[0], "/_gk/beat.js" in page[2], q.jar,
+                 health(port)["leased"], (css[0], css[2]), bare[0], api_by_referer[0]))
+        unknown = q.page("/dock-door/supplier/" + "cd" * 16, raw=True)
+        t.check("supplier page: a link no seat gave gets the page of the claim (no seat)", (200, True, 2),
+                (unknown[0], 'data-gk="claim"' in unknown[2], health(port)["leased"]))
+
         # A's tab is closed: its seat is set free, starts over (a new token in the app) and is given to C
         stop_a.set()
         until(lambda: len(stubs[sa].got("POST", START_OVER)) == 2 and health(port)["ready"] == 1, 8)
@@ -458,10 +582,133 @@ def supplier_calls(t):
     finally:
         stop.set()
         stop_a.set()
-        p.terminate()
-        p.wait(10)
-        s4.close()
-        s5.close()
+        stop_all(p, s4, s5)
+
+
+def address_limit(t):
+    """SEATS_PER_ADDRESS: one address (CF-Connecting-IP) holds at most that many seats; another address and a request
+    without the header are not limited by it."""
+    stubs = [Stub("s{}".format(n)) for n in (12, 13, 14)]
+    p, port, lines = start(stubs, SEATS_PER_ADDRESS="2", LEASE_SECONDS="30", FIRST_SIGNAL_SECONDS="30")
+    try:
+        until(lambda: health(port)["ready"] == 3, 10)
+        same = [Browser(port, n, {"CF-Connecting-IP": "203.0.113.7"}) for n in "abc"]
+        seats = [seat_of(x.page()) for x in same]
+        third = same[2].claim()
+        body = json.loads(third[2])
+        other = Browser(port, "d", {"CF-Connecting-IP": "198.51.100.9"})
+        t.check("address limit: one address gets 2 seats (SEATS_PER_ADDRESS=2); its third claim 429 addressLimit, no place in"
+                " line, no cookie; another address gets the free seat", (2, 429, "addressLimit", None, {}, True),
+                (len([x for x in seats if x]), third[0], body.get("reason"), body.get("place"), same[2].jar, bool(seat_of(other.page()))))
+        given = [x for x in lines if " given (" in x]
+        hashes = [re.search(r"address ([0-9a-f]{10})", x).group(1) for x in given]
+        t.check("address limit: the log gives the same hash for the same address and another for another, never the address",
+                (3, True, True, False), (len(given), hashes[0] == hashes[1], hashes[2] != hashes[0], any("203.0.113.7" in x for x in lines)))
+    finally:
+        stop_all(p, *stubs)
+
+
+def paths_and_limits(t):
+    """Only the paths of the app and of the gatekeeper go on; one "Start over" at a time; at most SEAT_REQUESTS requests
+    to a seat at once; a connection that sends nothing is closed after HANDLER_TIMEOUT."""
+    s = Stub("s15", delay=1.0, slow=6.5)
+    p, port, lines = start([s], SEAT_REQUESTS="2", HANDLER_TIMEOUT="1", LEASE_SECONDS="60", FIRST_SIGNAL_SECONDS="60")
+    try:
+        until(lambda: health(port)["ready"] == 1, 5)
+        a = Browser(port, "a")
+        t.check("paths: a browser gets the seat", "s15", seat_of(a.page()))
+        closed = ["/", "/csp/sys/UtilHome.csp", "/api/atelier/", "/dock-doorx", "/api/dock-door", "/dock-door/../csp/sys/x",
+                  "/dock-door/%2e%2e/csp/sys/x", "/dock-door/%252e%252e/x", "/api/dock-door/..%5c..%5ccsp", "/_gk/other"]
+        answers = [a.request("GET", x)[0] for x in closed]
+        t.check("paths: only /dock-door, /dock-door/..., /api/dock-door/... and /_gk/... go on; any other path, dot segments"
+                " and escapes 404, and none reaches the seat", ([404] * len(closed), 0),
+                (answers, len([c for c in s.calls if c["path"] in closed])))
+        t.check("paths: /dock-door itself goes on to the seat", 1, (a.request("GET", "/dock-door")[0] and len(s.got(path="/dock-door"))))
+
+        both = {}
+        two = [threading.Thread(target=lambda k=k: both.__setitem__(k, a.request("POST", START_OVER))) for k in (1, 2)]
+        for th in two:
+            th.start()
+        for th in two:
+            th.join()
+        codes = sorted(x[0] for x in both.values())
+        t.check("start over: one at a time - of two at once one goes on, the other 429 startOverRunning", ([200, 429], 1),
+                (codes, len(s.got("POST", START_OVER, "a"))))
+
+        out = {}
+        slow = [threading.Thread(target=lambda k=k: out.__setitem__(k, (a.request("GET", SLOW), time.time()))) for k in range(3)]
+        began = time.time()
+        for th in slow:
+            th.start()
+        for th in slow:
+            th.join()
+        codes = sorted(v[0][0] for v in out.values())
+        busy = [v[1] - began for v in out.values() if v[0][0] == 429]
+        t.check("seat requests: SEAT_REQUESTS=2 at once; a third waits 5 s for a place, then 429 seatBusy", ([200, 200, 429], True, 2),
+                (codes, bool(busy) and 4.8 <= busy[0] <= 6.3, len(s.got(path=SLOW))))
+
+        sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+        sent = time.time()
+        try:
+            end = sock.recv(100)
+        except OSError:
+            end = b""
+        took = time.time() - sent
+        sock.close()
+        t.check("handler: a connection that sends nothing is closed after HANDLER_TIMEOUT (1 s); the gatekeeper answers on",
+                (b"", True, 1), (end, 0.8 <= took <= 3, health(port)["seats"]))
+    finally:
+        stop_all(p, s)
+
+
+def no_thread(t):
+    """No thread for a start over (RuntimeError: can't start new thread, as when the container's limit of processes is
+    reached): the seat waits "down" and is tried again; an error in a round of the leases does not stop the next round.
+    The gatekeeper runs here inside this process, its log kept in a list."""
+    s = Stub("s16")
+    env = {"SEATS": s.url, "SEAT_AUTH": AUTH, "RETRY_SECONDS": "0.5", "TICK_SECONDS": "0.1"}
+    saved = {k: os.environ.get(k) for k in env}
+    os.environ.update(env)
+    try:
+        spec = importlib.util.spec_from_file_location("gatekeeper_no_thread", GATEKEEPER)
+        gk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gk)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    lines = []
+    gk.log = lines.append
+    real_start = threading.Thread.start
+
+    def no_more(self):
+        raise RuntimeError("can't start new thread")
+    threading.Thread.start = no_more
+    try:
+        gk.GATE.tick()
+    finally:
+        threading.Thread.start = real_start
+    seat = gk.GATE.seats[0]
+    t.check("no thread: the start over that could not begin leaves the seat down, tried again after RETRY_SECONDS; nothing reached the seat",
+            ("down", True, True, 0), (seat.state, seat.retry_at > time.time(), any("start over not begun (RuntimeError: can't start new thread)" in x for x in lines),
+                                       len(s.got("POST", START_OVER))))
+    rounds = {"n": 0}
+    real_tick = gk.GATE.tick
+
+    def broken_once():
+        rounds["n"] += 1
+        if rounds["n"] == 1:
+            raise ValueError("a broken round")
+        real_tick()
+    gk.GATE.tick = broken_once
+    threading.Thread(target=gk.GATE.run, daemon=True).start()
+    ready = until(lambda: gk.GATE.health()["ready"] == 1, 5)
+    t.check("no thread: an error in a round of the leases is logged and the next rounds run: the seat is started over and given",
+            (True, True, True, 1), (bool(ready), rounds["n"] > 2, any("the round of the leases failed (ValueError: a broken round)" in x for x in lines),
+                                    len(s.got("POST", START_OVER))))
+    s.close()
 
 
 def restart_signal(t):
@@ -507,10 +754,7 @@ def restart_signal(t):
                 (200, number[sa], sa, ["leased", "leased"]), (status, info.get("seat"), seat_of(a.page()), health(port).get("states")))
     finally:
         stop.set()
-        p.terminate()
-        p.wait(10)
-        s6.close()
-        s7.close()
+        stop_all(p, s6, s7)
     t.check("SIGUSR1: the log names the free seat started over again", True,
             bool(free) and any("SIGUSR1: free seats {} to be started over again".format(number[free]) in x for x in lines))
 
@@ -546,6 +790,9 @@ def compose_front(t):
                  "address inside the subnet of front, not its gateway": inside, "front not internal": bool(front) and "internal" not in front,
                  "gatekeeper on the four seat networks": re.findall(r"^      (seat\d): \{\}\s*$", gk, re.M),
                  "seat networks internal": re.findall(r"^  seat(\d): \{internal: true\}\s*$", text, re.M)})
+    t.check("compose: the rules of a lease on the demo - 3 seats at most per address, 5 minutes after the last signal, 2 before the first",
+            ("3", "300", "120"), (first(r"SEATS_PER_ADDRESS: \$\{SEATS_PER_ADDRESS:-(\d+)\}", gk), first(r"IDLE_SECONDS: \$\{IDLE_SECONDS:-(\d+)\}", gk),
+                                  first(r"FIRST_SIGNAL_SECONDS: \$\{FIRST_SIGNAL_SECONDS:-(\d+)\}", gk)))
 
     s = Stub("s9")
     p, port, lines = start([s])
@@ -559,6 +806,4 @@ def compose_front(t):
         t.check("gatekeeper: it answers only on HOST (127.0.0.1 here), not on another address of the machine",
                 ("refused", 1), (other, health(port)["seats"]))
     finally:
-        p.terminate()
-        p.wait(10)
-        s.close()
+        stop_all(p, s)
