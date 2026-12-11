@@ -15,7 +15,8 @@
    SCO, the part back above the floor on that day.
 The expected numbers come from tests/gate_day.py (the CSV files and data/gate/, without IRIS). A step waits for its
 result as long as it takes (at most WAIT seconds); its time is a "time" line against the aim of 5 s and a failure only
-past the stop of 15 s. The run ends with the morning started over (the state after ./setup.sh)."""
+past the stop of 30 s, above the longest a step may take by its design (a start over next to SCO's minute and its task:
+about 21 s). The run ends with the morning started over (the state after ./setup.sh)."""
 import importlib.util
 import json
 import os
@@ -30,7 +31,7 @@ API = "/api/dock-door/"
 SCDATA = "/api/SC/scdata/v1/"
 SAM = ("sam", os.environ.get("SAM_PASSWORD") or "dockdoor")
 SCANNER = ("scanner", "dockscan")
-AIM, STOP, WAIT = 5, 15, 120
+AIM, STOP, WAIT = 5, 30, 120
 # a reading of the delivery windows waits outside SCO's own KPI issue step at second 0 of each minute and SCO's task: up
 # to 7 s more by the clock, and up to 3 s more after the end of SCO's task, for a step that reads them on its way (a
 # start over, the supplier's answer before its issue closes) or that the supplier process takes after such a reading

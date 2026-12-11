@@ -4,7 +4,7 @@
 // promised for 09:40, which plays the recorded day up to it first (the truck of 09:20 arrives, the line Sam turned
 // back stays on it), then the record in SCO before and after, the stock against the floor, the lots in their zones and
 // the supplier's on-time count; 5. the supplier's page of the question and his new date, then Sam's first screen
-// again. After each step it checks the lines of the page, at the end SCO itself (its REST API). It prints the time of each step (aim 5 s; past the stop of 15 s a failure) and starts
+// again. After each step it checks the lines of the page, at the end SCO itself (its REST API). It prints the time of each step (aim 5 s; past the stop of 30 s a failure) and starts
 // the morning over before and after as Sam's "Start over" does (POST /api/dock-door/demo/start-over).
 // Needs Node 18 or later and Playwright with its Chromium (npm install -g playwright && npx playwright install chromium):
 //   NODE_PATH=$(npm root -g) node tests/judge_path.js
@@ -21,8 +21,12 @@ const SAM = "Basic " + Buffer.from("sam:" + (process.env.SAM_PASSWORD || "dockdo
 const DOT = " " + String.fromCharCode(183) + " ", DASH = " " + String.fromCharCode(8212) + " ", ARROW = " " + String.fromCharCode(8594) + " ";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dm = iso => { const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z"); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; };
+// a date as the supplier's page says it: "Sat 12 Dec"
+const wdm = iso => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(String(iso).slice(0, 10) + "T00:00:00Z").getUTCDay()] + " " + dm(iso);
 const part = name => String(name).replace(/\s*\([^)]*\)\s*$/, "");
-const AIM = 5, STOP = 15;
+// the stop is above the longest a step may take by its design (a start over next to SCO's minute and its task: about
+// 21 s); the aim of 5 s is the time a step should take
+const AIM = 5, STOP = 30;
 const day = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "gate", "day.json"), "ascii"));
 const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "gate", "recorded-answers.json"), "ascii")).answers;
 let ok = 0, failed = 0;
@@ -158,12 +162,16 @@ async function main() {
     const dueLine = "Due " + dm(answer.newDate) + DASH + "new date from " + call.supplier;
     const closed = "issue closed by " + call.supplier;
     const above = part(call.covers.part) + " back above the floor on " + dm(answer.newDate) + ": " + call.covers.after + " of " + call.covers.floor;
+    const promised = day.notices.find(n => n.shipmentId === call.shipmentId).promisedDate;
+    const newDate = "New date from the supplier: " + wdm(answer.newDate) + " (was promised " + wdm(promised) + ")";
+    let supplierNote = "";
     await step("5. the supplier answers " + answer.newDate + " on his page; Sam's first screen again", async () => {
       await row("missing", ct).getByRole("link", {name: "supplier's page"}).click();
       await page.locator("#page").waitFor({state: "visible"});
       await page.locator("form.answer input[type=date]").first().fill(answer.newDate);
       await page.getByRole("button", {name: "Send new date"}).click();
       await page.getByText("Thank you. The warehouse now expects truck " + ct).waitFor();
+      supplierNote = await page.locator("#trucks .note").first().textContent();
       const end = Date.now() + STOP * 1000;
       for (;;) {
         await page.goto(APP + "/dock-door/");
@@ -172,6 +180,8 @@ async function main() {
         await page.waitForTimeout(300);
       }
     });
+    check("5. the supplier's page after his answer: \"" + newDate + "\", no second \"Promised\"", [true, false],
+      [supplierNote.startsWith(newDate), supplierNote.includes("Promised")]);
     const text = await row("missing", ct).textContent();
     check("5. the line of " + ct + ": \"" + dueLine + "\", \"" + closed + "\", \"" + above + "\"",
       [true, true, true], [text.includes(dueLine), text.includes(closed), text.includes(above)]);

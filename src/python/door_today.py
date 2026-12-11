@@ -34,7 +34,6 @@ the CSV files without IRIS:
   with their source ("sample forecast": the saved storm the humidity feed replays from asOf, damp from 10:00). The lots
   by the door: the lots the door received in zone dock, each with its issue of soft goods in damp air
   (DockDoor.Gate.Damp); that issue waits for Sam once the move is overdue.
-Fields of other steps are null until those steps fill them: the external report.
 """
 import json
 import os
@@ -275,8 +274,7 @@ def build(src, gate, as_of, demo=None):
                                 "daysLate": (today - t["end"]).days,
                                 "lines": [line(t, *l) for l in t["lines"]], "covers": covers,
                                 "process": q["process"], "issueId": q["issueId"], "answer": answers.get(t["id"]),
-                                "supplierPage": q["supplierPage"],
-                                "report": None}})  # the external report: D7
+                                "supplierPage": q["supplierPage"]}})
     missing.sort(key=lambda m: (m["out"]["answer"] is not None, m["share"] is None, m["share"] or 0,
                                 not (m["out"]["covers"] or {}).get("closesGap"), -m["out"]["daysLate"], m["t"]["id"]))
     for i, m in enumerate(missing):
@@ -387,6 +385,6 @@ def build(src, gate, as_of, demo=None):
                      "issue": dict(x["issue"], **{k: stamp(moment(x["issue"][k])) if x["issue"][k] else None
                                                   for k in ("openedAt", "moveDueBy", "handedToSamAt")})
                      if x["issue"] else None} for x in door_lots],
-        "links": {"tasks": "/dock-door/tasks", "report": None, "startOver": "/api/dock-door/demo/start-over"},
+        "links": {"tasks": "/dock-door/tasks", "startOver": "/api/dock-door/demo/start-over"},
         "demo": demo,
     }

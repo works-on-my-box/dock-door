@@ -53,13 +53,13 @@ FIELDS = {
     "line": {"part", "qty", "softGoods", "underFloor", "notice", "samOrder", "samOrderAt", "replacement"},
     "replacement": {"issueId", "process", "supplierPage", "answer"},
     "missing": {"rank", "shipmentId", "supplier", "daysLate", "lines", "covers", "process", "issueId", "answer",
-                "supplierPage", "report"},
+                "supplierPage"},
     "process": {"state", "askedAt", "answerDueBy", "handedToSamAt", "calledFirstAt"},
     "answer": {"newDate", "by", "at"},
     "air": {"hours", "dampFrom", "rule", "source", "issues"},
     "lotIssue": {"issueId", "state", "openedAt", "moveDueBy", "handedToSamAt", "dampFrom"},
     "hour": {"at", "rh", "damp"},
-    "links": {"tasks", "report", "startOver"},
+    "links": {"tasks", "startOver"},
     "demo": {"seat", "seats", "leaseEndsInSeconds"},
 }
 STATE = {"answered": "answered", "handedToSam": "with_sam", "waiting": "asked"}

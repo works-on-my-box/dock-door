@@ -25,6 +25,8 @@
   const dm = iso => iso ? DAYS[asDate(iso).getUTCDay()] + " " + asDate(iso).getUTCDate() + " " + MONTHS[asDate(iso).getUTCMonth()] : "-";
   const hm = ts => ts ? String(ts).slice(11, 16) : "";
   const dmhm = ts => ts ? dm(ts) + " " + hm(ts) : "-";
+  // the new date the supplier has just sent on this page (YYYY-MM-DD)
+  let sent = "";
 
   function call(path, method, body) {
     const headers = body === undefined ? {} : {"Content-Type": "application/json"};
@@ -95,7 +97,13 @@
       : !eta ? ""
       : eta < today ? "; the warehouse expected it " + dm(eta) + ", and it has not come"
       : ", expected " + dm(eta);
-    box.append(el("div", "note", "Promised " + dm(t.promised) + when + ". " + what));
+    // once the supplier has answered, the truck's promise is his new date: said as that, with the date it replaced (the
+    // date he has just sent on this page counts at once, before SCO has closed the question and moved the promise)
+    const was = String(q.promised || "").slice(0, 10), promise = String(t.promised || "").slice(0, 10);
+    const given = !refused && was ? (promise !== was ? promise : sent) : "";
+    box.append(el("div", "note", (given && given !== was
+      ? "New date from the supplier: " + dm(given) + " (was promised " + dm(was) + ")" + (t.arrived ? ", arrived " + dm(t.arrived) : "")
+      : "Promised " + dm(t.promised) + when) + ". " + what));
     if (!q.readOnly) box.append(form(t, rules, refused));
     if (note) box.append(el("div", "done", note));
     return box;
@@ -139,6 +147,7 @@
       const body = {newDate: date.value,
         lines: lines.filter(([l, x]) => x.value && x.value !== l.expirationDate).map(([l, x]) => ({lineId: l.lineId, expirationDate: x.value}))};
       call("/answer", "POST", body)
+        .then(a => (sent = refused ? "" : String(a.newEta || "").slice(0, 10), a))
         .then(a => load(refused ? "Thank you. The warehouse expects the replacement on " + dm(a.replacementDate) + "."
           : "Thank you. The warehouse now expects truck " + t.shipmentId.slice(0, 8) + " on " + dm(a.newEta) + "."))
         .catch(err => { send.disabled = false; showError(err.message); });

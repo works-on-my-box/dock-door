@@ -83,10 +83,21 @@
     load();
   });
 
+  // a row SCO is still working on ("SCO is opening the question...", "SCO is closing the issue..."): the page reads
+  // the door again every 2 s while one is left and the tab is visible
+  const working = (p, a) => !!p && (p.state === "opened" || (!!a && p.state !== "answered"));
+  const pending = d => d.dueToday.concat(d.missing).some(m => working(m.process, m.answer)
+    || (m.lines || []).some(l => !!l.replacement && working(l.replacement.process, l.replacement.answer)));
+  let again = null;
+  function later(d) {
+    clearTimeout(again);
+    again = pending(d) ? setTimeout(() => (busy || document.visibilityState !== "visible" ? later(today) : load()), 2000) : null;
+  }
+
   function load() {
     if (!today) status("Asking SCO for the door...");
     return call(TODAY)
-      .then(d => { render(d); status(""); })
+      .then(d => { render(d); status(""); later(d); })
       .catch(e => {
         status("");
         if (e.login) {
@@ -321,8 +332,7 @@
         el("div", "acts",
           !a && p.state === "asked" && !p.calledFirstAt ? button("call_first", m, "small") : null,
           !a && p.state === "with_sam" ? button("ask_again", m, "small") : null,
-          link("supplier's page", m.supplierPage, "The link comes when SCO asks the supplier"),
-          link("Report", m.report, "The external report comes with the bonus step")));
+          link("supplier's page", m.supplierPage, "The link comes when SCO asks the supplier")));
     });
     return [head("Missing", d.missing.length), el("p", "muted", "Whom to call first: the truck whose part is furthest under its floor first; on a tie, the one that brings it back above the floor, then the later one. Trucks whose supplier has answered come last."), el("div", "rows", ...rows)];
   }
@@ -391,7 +401,6 @@
     const tasks = el("a", null, "The four contest tasks");
     tasks.href = l.tasks || "tasks.html";
     return [tasks,
-      l.report ? (() => { const a = el("a", null, "Report"); a.href = l.report; return a; })() : null,
       l.startOver ? button("start_over", {url: l.startOver}, "small") : null];
   }
 
