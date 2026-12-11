@@ -157,6 +157,21 @@ def check_friday(t, n, folder):
              for k in ("ShipDate", "ETA", "DeliveryDate", "CommittedDeliveryDate", "RequestedDeliveryDate") if r[k]}
     t.check("gate: Friday: every time in supplyShipments.csv is 09:00 (no arrival hours in the data)",
             {"09:00:00"}, times)
+    # the label date of every notice line on the trucks due or overdue today against the 21-day rule of task 2 (the
+    # door checks each one): the sentence of README.md says how many lines on how many trucks, and that one fails
+    with open(os.path.join(GATE, "day.json"), encoding="ascii") as f:
+        notices = {x["shipmentId"]: x["lines"] for x in json.load(f)["notices"]}
+    due = [x["shipmentId"] for x in n["trucks"] if x["status"] != "later"]
+    lines = [l for s in due for l in notices.get(s, [])]
+    cutoff = (datetime.fromisoformat(n["asOf"]) + timedelta(days=21)).date().isoformat()
+    fails = [l for l in lines if l["labelDate"] < cutoff]
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
+    said = "against the 21-day rule of task 2: {} lines on {} trucks. One line fails, and it is marked as a scenario.".format(len(lines), len(due))
+    t.check("gate: Friday: {} notice lines on the {} trucks due or overdue today ({} in their window, {} missed), every line with"
+            " a label date; one fails the 21-day rule, the scenario line; README.md says so".format(len(lines), len(due), n["windows"]["inWindow"], n["windows"]["missed"]),
+            (n["windows"]["inWindow"] + n["windows"]["missed"], len(lines), 1, True, True),
+            (len(due), len([l for l in lines if l.get("labelDate")]), len(fails), all(l.get("scenario") for l in fails), said in readme))
 
 
 def check_files(t, n, folder, as_of, files):
