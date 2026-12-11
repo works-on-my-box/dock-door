@@ -72,6 +72,8 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
     if body.at '= "" {
         set at = ##class(DockDoor.Day).Parse(body.at)
         if at = "" quit ..Error(400, "badRequest", "at must be a time like 2026-12-11 09:40")
+        // a time of the day of the warehouse clock only: a scan of a later day would move the clock out of the day
+        if ..OtherDay(at) quit ..Error(400, "badRequest", "at must be a time of the warehouse day, "_$piece(##class(DockDoor.Day).Now(), " "))
     } else {
         set at = $select($isobject(recorded): recorded.at, 1: ##class(DockDoor.Day).Now())
     }
@@ -115,6 +117,17 @@ ClassMethod Arrival(body As %DynamicObject, by As %String) As %DynamicObject
         if $length(l.lotNumber) > 64 set bad = 1
     }
     if bad quit ..Error(400, "badLine", "Each line needs a zone (dock, dry or main), a label date like 2027-01-20 and a lot number of up to 64 characters")
+    // the lot number of a line becomes the uid of a new lot: one SCO already has, or two lines of the scan with the
+    // same number, are refused before anything moves (SCO itself refuses such a lot; then the clock would have moved)
+    set taken = "", lots = "", iter = lines.%GetIterator()
+    while iter.%GetNext(, .l) {
+        continue:(l.outcome '= "received")
+        set num = l.lotNumber, found = ""
+        &sql(SELECT ID INTO :found FROM SC_Data.ProductInventory WHERE uid = :num)
+        if (SQLCODE = 0) || $listfind(lots, num) set taken = num quit
+        set lots = lots_$lb(num)
+    }
+    if taken '= "" quit ..Error(400, "lotExists", "Lot number "_taken_" is taken: SCO has a lot with it, or another line of the scan has it")
 
     // the warehouse clock follows the door: an arrival later than the clock moves it there, and the recorded day up
     // to it is played first (DockDoor.Day.Advance: the answers, the arrivals and moves of the door's records)
@@ -235,6 +248,7 @@ ClassMethod Move(body As %DynamicObject, by As %String) As %DynamicObject
     if body.at '= "" {
         set at = ##class(DockDoor.Day).Parse(body.at)
         if at = "" quit ..Error(400, "badRequest", "at must be a time like 2026-12-11 11:00")
+        if ..OtherDay(at) quit ..Error(400, "badRequest", "at must be a time of the warehouse day, "_$piece(##class(DockDoor.Day).Now(), " "))
     } else {
         // the recorded time while the clock is before it; a scan after it is now
         set now = ##class(DockDoor.Day).Now()
@@ -387,6 +401,12 @@ ClassMethod Records() As %DynamicObject
     set file = $get(^DockDoor("root"), "/opt/dock-door")_"/data/gate/day.json"
     quit:'##class(%File).Exists(file) {}
     quit {}.%FromJSONFile(file)
+}
+
+/// 1 when the time of a scan (YYYY-MM-DD HH:MM:SS) is not on the day of the warehouse clock.
+ClassMethod OtherDay(at As %String) As %Boolean [ Private ]
+{
+    quit ($piece(at, " ") '= $piece(##class(DockDoor.Day).Now(), " "))
 }
 
 /// The first object of <var>list</var> whose <var>key</var> is <var>value</var> ("" when none).

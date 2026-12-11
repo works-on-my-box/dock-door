@@ -263,6 +263,21 @@ def run(t):
              t.call(ARRIVAL, method="POST", auth=SCANNER, body={"shipmentId": delivered["ID"]})[0],
              t.call(MOVE, method="POST", auth=SCANNER, body={"lotNumber": "LOT-none"})[0],
              t.call(ARRIVAL, method="POST", auth=False, body={"shipmentId": cbe56f78})[0]))
+    # a scan of another day than the warehouse clock's, and a lot number SCO has already, are refused before anything
+    # moves: the clock, the truck and the contest lot stay as they were
+    free = next(s for s, x in sorted(trucks.items()) if x["status"] == "inWindow" and s not in recorded)
+    taken = t.csv("productInventory.csv")[0]["id"]
+    received = recorded[cbe56f78]["lines"][0]["lotNumber"]
+    before = (t.get("/api/dock-door/day").get("now"), t.get(SCDATA + "supplyshipments/" + free).get("status"), lot(taken)[1])
+    refused = [t.call(ARRIVAL, method="POST", auth=SCANNER, body={"shipmentId": free, "at": "9999-12-31 23:00"}),
+               t.call(MOVE, method="POST", auth=SCANNER, body={"lotNumber": received, "at": "2026-12-31 09:00"}),
+               t.call(ARRIVAL, method="POST", auth=SCANNER, body={"shipmentId": free, "lines": [{"lineNumber": int(l["lineNumber"]), "lotNumber": taken}
+                                                                                               for l in t.csv("supplyShipmentLines.csv") if l["ShipmentId"] == free][:1]})]
+    t.check("gate: a scan of another day than the warehouse clock's 400 (arrival at 9999-12-31, move at 2026-12-31); a line with the lot number"
+            " of a contest lot 400 lotExists; the clock, the truck {} and that lot unchanged".format(free[:8]),
+            ([400, 400, 400], "lotExists", before),
+            ([r[0] for r in refused], (refused[2][1] or {}).get("reason") if isinstance(refused[2][1], dict) else refused[2][1],
+             (t.get("/api/dock-door/day").get("now"), t.get(SCDATA + "supplyshipments/" + free).get("status"), lot(taken)[1])))
 
     i = t.get(SCDATA + "issues/" + str(issue))
     t.check("gate: d9882c88: after its process ended, the issue is still closed by the arrival", ("closed", "bpl", "Closed by arrival " + d.get("arrivedAt", "")),
