@@ -27,10 +27,12 @@ the CSV files without IRIS:
 - Whom to call first: the missing trucks without an answer first, then those with one; in each, the trucks that carry
   a part under the floor, the part furthest below its floor first (usable stock as a share of the floor); on a tie,
   the truck that brings the part back above the floor (usable stock after today's trucks plus its units reach the
-  floor), then the truck that is later; then the other missing trucks, the later first; then by shipment id.
+  floor), then the truck that is later; then the other missing trucks, the later first; then by shipment id. That is
+  the company's rule "floor", the default; by its rule "late" (the setting CallFirstRule of the supplier process in
+  the SCO production, Sam's switch) the truck longest overdue first, then by shipment id, the answered ones still last.
 - The question about a missing truck, as SCO keeps it: asked when, answer due by when, handed to Sam when, called
   first when. "Call first" waits for Sam on a truck under the floor whose question waits and that he has not called
-  yet; a question with Sam waits for him ("Ask again"); so does a new date that has passed.
+  yet (by the rule "late": on the first three such trucks of the order, under the floor or not); a question with Sam waits for him ("Ask again"); so does a new date that has passed.
 - The air (task 3): the humidity readings of SCO for the 24 hours from the hour of the clock, damp at 90% or more,
   with their source ("sample forecast": the saved storm the humidity feed replays from asOf, damp from 10:00). The lots
   by the door: the lots the door received in zone dock, each with its issue of soft goods in damp air
@@ -152,6 +154,12 @@ class ScoSource:
     def now(self):
         # the warehouse clock of the door (DockDoor.Day): the time every rule of the door reads
         return moment(self.iris.cls("DockDoor.Day").Now())
+
+    def rules(self):
+        # the company's rules: the three settings of the supplier process in the SCO production (DockDoor.Setup)
+        s = json.loads(self.iris.cls("DockDoor.Setup").ProcessSettings("", "", "")._ToJSON())
+        return {"callFirst": s["callFirstRule"], "silentMinutes": s["silentMinutes"],
+                "callFirstMinutes": s["callFirstMinutes"]}
 
     def usual(self, suppliers):
         # the usual delay of each supplier in days, by the rule of the delivery window (DockDoor.Supplier.Window)
@@ -290,8 +298,12 @@ def build(src, gate, as_of, demo=None):
                                 "lines": [line(t, *l) for l in t["lines"]], "covers": covers,
                                 "process": q["process"], "issueId": q["issueId"], "answer": answers.get(t["id"]),
                                 "supplierPage": q["supplierPage"]}})
-    missing.sort(key=lambda m: (m["out"]["answer"] is not None, m["share"] is None, m["share"] or 0,
-                                not (m["out"]["covers"] or {}).get("closesGap"), -m["out"]["daysLate"], m["t"]["id"]))
+    rules = src.rules()
+    if rules["callFirst"] == "late":
+        missing.sort(key=lambda m: (m["out"]["answer"] is not None, -m["out"]["daysLate"], m["t"]["id"]))
+    else:
+        missing.sort(key=lambda m: (m["out"]["answer"] is not None, m["share"] is None, m["share"] or 0,
+                                    not (m["out"]["covers"] or {}).get("closesGap"), -m["out"]["daysLate"], m["t"]["id"]))
     for i, m in enumerate(missing):
         m["out"]["rank"] = i + 1
 
@@ -310,11 +322,13 @@ def build(src, gate, as_of, demo=None):
                           # the four facts of the price, counted in SCO for this line
                           "cost": src.price(uid)["cost"],
                           "actions": ["refuse_at_door", "take"]})
-    for m in missing:
-        o, p = m["out"], m["out"]["process"]
-        if o["covers"] and not o["answer"] and p["state"] == "asked" and not p["calledFirstAt"]:
-            needs.append({"kind": "call_first", "shipmentId": o["shipmentId"], "supplier": o["supplier"],
-                          "covers": o["covers"], "actions": ["call_first"]})
+    # Call first: by floor every truck under the floor whose question waits; by late the first three in the order whose
+    # question waits, under the floor or not
+    asked = [m["out"] for m in missing if not m["out"]["answer"] and m["out"]["process"]["state"] == "asked"
+             and not m["out"]["process"]["calledFirstAt"]]
+    for o in (asked[:3] if rules["callFirst"] == "late" else [o for o in asked if o["covers"]]):
+        needs.append({"kind": "call_first", "shipmentId": o["shipmentId"], "supplier": o["supplier"],
+                      "covers": o["covers"], "actions": ["call_first"]})
     for m in missing:
         o, p = m["out"], m["out"]["process"]
         if not o["answer"] and p["state"] == "with_sam":
@@ -376,6 +390,9 @@ def build(src, gate, as_of, demo=None):
         # of the stock that cannot ship (task 4, KPI ExpiringInventoryShare, as the page of the four tasks shows it)
         "expiring": {"shortLabels": short_today,
                      "pct": round(100 * cannot / in_stock, 2) if in_stock else None},
+        # the company's rules, the settings of the supplier process: whom to call first, the supplier's time to answer
+        # and his time after "Call first"
+        "rules": rules,
         "underFloor": [{"part": name(item), "stock": s, "floor": f,
                         "onTrucks": {"qty": number(sum(q for t in trucks if t["status"] != "later"
                                                        for _, i2, q, _ in t["lines"] if i2 == item)),

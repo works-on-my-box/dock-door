@@ -217,6 +217,30 @@ async function main() {
     await page.locator("#today").waitFor({state: "visible"});
     check("the last screen at 390 px: no horizontal scroll", false,
       await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth));
+
+    // not a step of the path: the company's rule of whom to call first, switched on a fresh morning and back
+    await page.setViewportSize({width: 1366, height: 900});
+    const fresh = await api("/api/dock-door/demo/start-over", "POST", SAM);
+    await page.goto(APP + "/dock-door/");
+    await page.locator("#today").waitFor({state: "visible"});
+    const firstCall = () => page.locator("#needs .need.call").first().textContent();
+    const t0 = Date.now();
+    await page.locator("#needs .rules").getByRole("button", {name: "the longest overdue first"}).click();
+    await page.locator("#needs .rules button.on", {hasText: "the longest overdue first"}).waitFor();
+    const switched = (Date.now() - t0) / 1000;
+    const byLate = (await api("/api/dock-door/door/today")).body;
+    const lt = byLate.needsSam.find(x => x.kind === "call_first").shipmentId.slice(0, 8);
+    const lateText = await firstCall();
+    const t1 = Date.now();
+    await page.locator("#needs .rules").getByRole("button", {name: "the emptiest shelf first"}).click();
+    await page.locator("#needs .rules button.on", {hasText: "the emptiest shelf first"}).waitFor();
+    const switchedBack = (Date.now() - t1) / 1000;
+    console.log("time: the rule switched: " + switched.toFixed(2) + " s, back: " + switchedBack.toFixed(2) + " s (aim " + AIM + " s)");
+    check("the company's rule: \"the longest overdue first\" puts truck " + lt + " first in Call first (not " + ct + "), the card says how late; "
+      + "\"the emptiest shelf first\" puts " + ct + " back",
+      [200, "late", true, true, true, true],
+      [fresh.status, byLate.rules.callFirst, lt !== ct, lateText.includes("truck " + lt), lateText.includes("the longest overdue of the trucks SCO is still asking"),
+        (await firstCall()).includes("truck " + ct)]);
   } finally {
     await browser.close();
     const again = await api("/api/dock-door/demo/start-over", "POST", SAM);

@@ -35,9 +35,10 @@ CATEGORY = "Supplier owes a date"
 STEP_WAIT_S = 10
 
 FIELDS = {
-    "top": {"asOf", "clock", "title", "subtitle", "expiring", "underFloor", "needsSam", "overnight", "dueToday",
-            "missing", "air", "scanner", "links", "demo"},
+    "top": {"asOf", "clock", "title", "subtitle", "expiring", "rules", "underFloor", "needsSam", "overnight",
+            "dueToday", "missing", "air", "scanner", "links", "demo"},
     "expiring": {"shortLabels", "pct"},
+    "rules": {"callFirst", "silentMinutes", "callFirstMinutes"},
     "underFloor": {"part", "stock", "floor", "onTrucks"},
     "onTrucks": {"qty", "trucks"},
     "short_life_notice": {"kind", "shipmentId", "supplier", "part", "qty", "labelDate", "daysLeft", "scenario",
@@ -100,6 +101,7 @@ def check_fields(t, d):
 
     same("answer", d, "top")
     same("expiring", d["expiring"], "expiring")
+    same("rules", d["rules"], "rules")
     for u in d["underFloor"]:
         same("underFloor", u, "underFloor")
         same("underFloor.onTrucks", u["onTrucks"], "onTrucks")
@@ -261,6 +263,41 @@ def compare(t, d, n, p, day, answers, at):
             ([x["checked"] for x in d["needsSam"] if x["kind"] == "short_life_notice"], d["expiring"]["shortLabels"]))
     t.check("door today {}: the stock that cannot ship, as the page of the four tasks reads it (task 4)".format(at),
             t.get("/api/dock-door/dashboard")["kpis"]["expiringInventory"]["pct"], d["expiring"]["pct"])
+
+
+def check_rule(t, d, p):
+    """The company's rule of whom to call first, Sam's switch (POST /door/rule, the setting CallFirstRule of the
+    supplier process in the SCO production): by "late" the trucks most days past their window first (the answered ones
+    last), "Call first" on the first three whose question waits, GET /door/missing in the same order; back to "floor",
+    the page's answer is the one before."""
+    t.check("door rule: the company's rules on the page: whom to call first by floor, the supplier has 1440 minutes, "
+            "120 after Call first", {"callFirst": "floor", "silentMinutes": 1440, "callFirstMinutes": 120}, d["rules"])
+    issues = {i["shipmentId"]: i for i in p["issues"]["list"]}
+    want = sorted(p["callFirstLate"], key=lambda s: issues[s]["state"] == "answered")
+    t.check("door rule: a bad value 400; the scanner 403",
+            (400, 400, 403), tuple(t.call("/api/dock-door/door/rule", method="POST", auth=a, body=b)[0] for a, b in (
+                (SAM, {"callFirst": "cheapest"}), (SAM, {}), (("scanner", "dockscan"), {"callFirst": "late"}))))
+    start = time.time()
+    status, r = t.call("/api/dock-door/door/rule", method="POST", auth=SAM, body={"callFirst": "late"})
+    t.timing("door rule: Sam's switch to late, written in the production", time.time() - start, 3)
+    started = time.time()
+    _, late = t.call(API, auth=SAM)
+    t.timing("door rule: the page's answer by late", time.time() - started, 5)
+    _, m = t.call("/api/dock-door/door/missing", auth=SAM)
+    t.check("door rule: Sam switches to late: 200, the setting of the process in the production (GET /day) is late",
+            (200, "late", "late", "late"),
+            (status, r.get("callFirstRule") if isinstance(r, dict) else r, t.get("/api/dock-door/day")["process"].get("callFirstRule"),
+             (late.get("rules") or {}).get("callFirst")))
+    t.check("door rule: by late, Missing has the trucks most days late first (the answered last); Call first on the "
+            "first three whose question waits; GET /door/missing in the same order",
+            (want, [s for s in want if issues[s]["state"] == "waiting"][:3], [s for s in want if issues[s]["state"] != "answered"]),
+            ([x["shipmentId"] for x in late["missing"]], [x["shipmentId"] for x in late["needsSam"] if x["kind"] == "call_first"],
+             [x["shipmentId"] for x in m.get("missing", []) if not x.get("answer")]))
+    t.check("door rule: the first truck to call by late is not the one by floor ({})".format(d["missing"][0]["shipmentId"][:8]),
+            True, late["missing"][0]["shipmentId"] != d["missing"][0]["shipmentId"])
+    status, _ = t.call("/api/dock-door/door/rule", method="POST", auth=SAM, body={"callFirst": "floor"})
+    _, back = t.call(API, auth=SAM)
+    t.check("door rule: back to floor: the page's answer is the one before", (200, True), (status, back == d))
 
 
 def check_air(t, d, clock):
@@ -456,6 +493,7 @@ def run(t):
         n = g.compute(folder, as_of)
         p = gd.compute(folder, day, answers)
         compare(t, d, n, p, day, answers, day["dayStarts"][11:16])
+        check_rule(t, d, p)
     else:
         print("note: the numbers of the door are checked only on the day of data/gate/day.json ({})".format(day["asOf"]))
     check_air(t, d, as_of + " " + d["clock"])

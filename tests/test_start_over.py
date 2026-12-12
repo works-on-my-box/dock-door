@@ -111,6 +111,19 @@ def run(t):
     t.timing("start over sent for its reading of the windows to begin at second 0: the reading waited for SCO's task",
              step.get("taskWaited"), STEP_WAIT_S)
 
+    # the company's rule of whom to call first goes back to floor with either start over: the next visitor of a seat of
+    # the online demo does not get the rule of the one before
+    rule = lambda: ((t.call(API + "door/today", auth=SAM)[1] or {}).get("rules") or {}).get("callFirst")
+    back = []
+    for path, auth in (("day/start-over", True), ("demo/start-over", SAM)):
+        set_late = t.call(API + "door/rule", method="POST", auth=SAM, body={"callFirst": "late"})[0]
+        was = rule()
+        status = t.call(API + path, method="POST", auth=auth)[0]
+        back.append((path, set_late, was, status, rule()))
+    t.check("start over: the company's rule of whom to call first, set to late by Sam, is floor again after "
+            "day/start-over and demo/start-over",
+            [("day/start-over", 200, "late", 200, "floor"), ("demo/start-over", 200, "late", 200, "floor")], back)
+
     # every KPI issue step the app has kept: the readings of the windows (the start of the day, the supplier process in the
     # SCO production) and the runs of the humidity feed began outside SCO's minute
     _, d = t.call(API + "day?kpiSteps=0")

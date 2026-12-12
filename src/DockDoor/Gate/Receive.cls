@@ -41,6 +41,10 @@ Method OnEvent(request As DockDoor.Gate.EventRequest, Output response As DockDoo
             // the day again, one at a time with the scans and in the production (POST /demo/start-over, Sam's login)
             set out = ##class(DockDoor.Day).Start()
             set result = {"code": ($select(out.error '= "": 409, 1: 200)), "body": (out)}
+        } elseif request.kind = "rule" {
+            // Sam's switch of the company's rule of whom to call first, in the production (POST /door/rule)
+            set out = ##class(DockDoor.Setup).ProcessSettings("", "", body.callFirst)
+            set result = {"code": ($select(out.error '= "": 500, 1: 200)), "body": (out)}
         } else {
             set result = ..Error(400, "badRequest", "A scan is an arrival or a move")
         }

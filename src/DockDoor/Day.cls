@@ -109,9 +109,12 @@ ClassMethod LoadDoor() As %Integer
 /// Begins the day again: the clock at the first recorded event or STARTHOUR, whichever comes first, then forward to
 /// STARTHOUR playing the events before it. The scans of the door (DockDoor.Gate.Receive.Undo), the answers given on
 /// the supplier page, Sam's orders and the door issues are undone first (DockDoor.Supplier.Ask.Undo); the door's
-/// records of the day are loaded again (LoadDoor).
+/// records of the day are loaded again (LoadDoor). The company's rule of whom to call first goes back to floor.
 ClassMethod Start() As %DynamicObject
 {
+    // the company's rule of whom to call first back to its default, before the locks of the day: the next visitor of
+    // a seat of the online demo does not get the rule of the one before (nothing is written when it is floor already)
+    do ##class(DockDoor.Setup).ProcessSettings("", "", "floor")
     // no reading of the windows from before the start runs in the middle of it (DockDoor.Supplier.Window.Refresh)
     lock +^DockDoor("windows"):30
     else  quit {"error": "the windows are being read"}

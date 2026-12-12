@@ -131,7 +131,9 @@
     scan_arrival: (x) => ["POST", API + "/gate/arrival", {shipmentId: x.shipmentId}, "SCO is recording the arrival..."],
     scan_move: (x) => ["POST", API + "/gate/move", {lotNumber: x.lotNumber}, "SCO is closing the issue..."],
     // D6: the day from 09:00 again
-    start_over: (x) => ["POST", x.url, undefined, "Starting the day over..."]
+    start_over: (x) => ["POST", x.url, undefined, "Starting the day over..."],
+    // the company's rule of whom to call first, a setting of the supplier process in the SCO production
+    set_rule: (x) => ["POST", API + "/door/rule", {callFirst: x.callFirst}, "SCO is changing the company's rule..."]
   };
   // what Sam's order did, said for a few seconds after it: where on the page to see it
   const DONE = {
@@ -214,6 +216,25 @@
 
   // what a missing truck brings against the floor: "70 now + 210 on today's trucks + 440 on this truck"
   const covered = c => num(c.stock) + " now" + (c.today ? " + " + num(c.today) + " on today's trucks" : "") + " + " + num(c.qty) + " on this truck";
+  // minutes of the process as Sam says them: "24 h", "2 h", "1 min"
+  const span = m => typeof m !== "number" ? "-" : m % 60 === 0 ? (m / 60) + " h" : m + " min";
+  const late = d => !!d.rules && d.rules.callFirst === "late";
+  // the company's rules: whom to call first, a switch of two values, and the two times of the supplier process
+  const RULES = [["floor", "the emptiest shelf first"], ["late", "the longest overdue first"]];
+  function rules(d) {
+    const r = d.rules;
+    if (!r) return null;
+    return el("div", "rules", el("b", null, "CrunchCo rules"), " whom to call first:",
+      ...RULES.map(([value, text]) => {
+        const b = el("button", "act small rule" + (r.callFirst === value ? " on" : ""), text);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(r.callFirst === value));
+        if (r.callFirst === value) b.disabled = true;
+        else b.addEventListener("click", () => act("set_rule", {callFirst: value}));
+        return b;
+      }),
+      el("span", "muted", "supplier has " + span(r.silentMinutes) + " to answer" + SEP + span(r.callFirstMinutes) + " after \"Call first\""));
+  }
 
   function under(d) {
     const cards = d.underFloor.map(u => el("div", "floor",
@@ -254,17 +275,21 @@
       }
       if (x.kind === "call_first") {
         const m = miss[x.shipmentId], c = x.covers, p = m && m.process;
+        // by the rule "late" the card says first how late the truck is; the line of the floor, if any, comes second
+        const floorLine = c ? el("div", "line", c.closesGap
+            ? ["brings " + part(c.part) + " back above the floor: ", el("b", null, num(c.after) + " of " + num(c.floor))]
+            : ["brings " + part(c.part) + " to ", el("b", null, num(c.after) + " of " + num(c.floor))],
+            " (" + covered(c) + ")") : null;
         return el("div", "need call",
           el("div", "what", "Call first", m ? el("span", "rank", "#" + m.rank) : null),
           el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + (m ? ", " + plural(m.daysLate, "day", "days") + " late" : "")),
-          el("div", "line", c.closesGap
-            ? ["brings " + part(c.part) + " back above the floor: ", el("b", null, num(c.after) + " of " + num(c.floor))]
-            : ["brings " + part(c.part) + " to ", el("b", null, num(c.after) + " of " + num(c.floor))],
-            " (" + covered(c) + ")"),
+          // the trucks handed to Sam are "Yours: no answer"; these are the longest overdue of those SCO is still asking
+          late(d) && m ? el("div", "line", el("b", null, plural(m.daysLate, "day", "days") + " late"), DASH + "the longest overdue of the trucks SCO is still asking") : null,
+          floorLine,
           p ? el("div", "proc", "SCO asked the supplier " + when(p.askedAt) + SEP + "answer due by " + when(p.answerDueBy) + SEP + "then yours") : null,
           el("div", "acts", ...x.actions.map(a => button(a, x)),
             m ? link("supplier's page", m.supplierPage, "The link comes when SCO asks the supplier") : null),
-          el("div", "proc", "SCO asks him again now, on his page; answer due in 2 h"));
+          el("div", "proc", "SCO asks him again now, on his page; answer due in " + span((d.rules || {}).callFirstMinutes)));
       }
       if (x.kind === "supplier_silent") {
         const m = miss[x.shipmentId];
@@ -289,7 +314,7 @@
       }
       return el("div", "need", x.kind);
     });
-    return [head("Needs Sam", d.needsSam.length), el("div", "needlist", ...items)];
+    return [el("div", "needhead", head("Needs Sam", d.needsSam.length), rules(d)), el("div", "needlist", ...items)];
   }
 
   // the state of a question as SCO keeps it: "called first by Sam 09:00 . answer due by 11:00 . then yours"
@@ -373,7 +398,9 @@
           !a && p.state === "with_sam" ? button("ask_again", m, "small") : null,
           link("supplier's page", m.supplierPage, "The link comes when SCO asks the supplier")));
     });
-    return [head("Missing", d.missing.length), el("p", "muted", "Whom to call first: the truck whose part is furthest under its floor first; on a tie, the one that brings it back above the floor, then the later one. Trucks whose supplier has answered come last."), el("div", "rows", ...rows)];
+    const order = late(d) ? "Whom to call first, by the company's rule \"the longest overdue first\": the truck most days late first. Trucks whose supplier has answered come last."
+      : "Whom to call first: the truck whose part is furthest under its floor first; on a tie, the one that brings it back above the floor, then the later one. Trucks whose supplier has answered come last.";
+    return [head("Missing", d.missing.length), el("p", "muted", order), el("div", "rows", ...rows)];
   }
 
   function air(d) {

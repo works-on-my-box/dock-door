@@ -116,11 +116,14 @@ ClassMethod Suppliers(dir As %String)
 }
 
 /// The settings of the supplier process DockDoor.Supplier.AskProcess in the SCO production: SilentMinutes (silence
-/// before the issue goes to Sam) and CallFirstMinutes (the answer after Sam's "Call first"). With values, sets them
-/// (the production is updated; questions asked from then on use them). Returns {silentMinutes, callFirstMinutes}.
-ClassMethod ProcessSettings(silentMinutes As %String = "", callFirstMinutes As %String = "") As %DynamicObject
+/// before the issue goes to Sam), CallFirstMinutes (the answer after Sam's "Call first") and CallFirstRule (the
+/// company's rule of whom to call first, floor or late). With values, sets those that differ in the production's
+/// settings (for the two times the production is updated: questions asked from then on use them; the rule is read
+/// from the settings by Sam's page). Returns {silentMinutes, callFirstMinutes, callFirstRule}.
+ClassMethod ProcessSettings(silentMinutes As %String = "", callFirstMinutes As %String = "", callFirstRule As %String = "") As %DynamicObject
 {
     set name = "DockDoor.Supplier.AskProcess", values("SilentMinutes") = silentMinutes, values("CallFirstMinutes") = callFirstMinutes
+    set values("CallFirstRule") = callFirstRule
     set prod = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction"), item = ""
     for i = 1:1:prod.Items.Count() { if prod.Items.GetAt(i).Name = name set item = prod.Items.GetAt(i) quit }
     quit:'$isobject(item) {"error": ("No host "_name_" in the production")}
@@ -129,26 +132,34 @@ ClassMethod ProcessSettings(silentMinutes As %String = "", callFirstMinutes As %
         set setting = $order(values(setting))
         quit:setting=""
         continue:(values(setting) = "")
+        set value = $select(setting = "CallFirstRule": values(setting), 1: +values(setting))
         set found = ""
         for j = 1:1:item.Settings.Count() { if item.Settings.GetAt(j).Name = setting set found = item.Settings.GetAt(j) quit }
+        continue:$isobject(found)&&(found.Value = value)
         if '$isobject(found) set found = ##class(Ens.Config.Setting).%New(), found.Name = setting, found.Target = "Host" do item.Settings.Insert(found)
-        set found.Value = +values(setting), changed = 1
+        set found.Value = value, changed = 1
+        set:(setting '= "CallFirstRule") running = 1
     }
     if changed {
         set sc = prod.%Save()
         if $$$ISOK(sc) set sc = prod.SaveToClass()
-        if $$$ISOK(sc) set sc = ##class(Ens.Director).UpdateProduction()
+        // the running process waits by the two times, so they need an update of the production; the rule is read from
+        // the production's settings by Sam's page, not by the running process, so it needs none - and Sam's switch
+        // and the start of the day write it from a job of the production itself, which may not update the production
+        if $$$ISOK(sc) && $get(running) set sc = ##class(Ens.Director).UpdateProduction()
         if $$$ISERR(sc) quit {"error": ($system.Status.GetErrorText(sc))}
     }
-    quit {"silentMinutes": (..Setting(item, "SilentMinutes", 1440)), "callFirstMinutes": (..Setting(item, "CallFirstMinutes", 120))}
+    quit {"silentMinutes": (..Setting(item, "SilentMinutes", 1440)), "callFirstMinutes": (..Setting(item, "CallFirstMinutes", 120)),
+        "callFirstRule": (..Setting(item, "CallFirstRule", "floor"))}
 }
 
-/// A setting of a production host, else <var>default</var> (the initial value of the process property).
-ClassMethod Setting(item As Ens.Config.Item, name As %String, default As %Integer) As %Integer [ Private ]
+/// A setting of a production host, else <var>default</var> (the initial value of the process property); a number when
+/// the default is one.
+ClassMethod Setting(item As Ens.Config.Item, name As %String, default As %String) As %String [ Private ]
 {
     set value = default
-    for j = 1:1:item.Settings.Count() { if item.Settings.GetAt(j).Name = name set value = +item.Settings.GetAt(j).Value quit }
-    quit value
+    for j = 1:1:item.Settings.Count() { if item.Settings.GetAt(j).Name = name set value = item.Settings.GetAt(j).Value quit }
+    quit $select(default = +default: +value, 1: value)
 }
 
 /// Web application of the supplier page API: /api/dock-door/supplier, no login (DockDoor.Supplier.Rest: the token in

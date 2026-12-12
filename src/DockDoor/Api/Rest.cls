@@ -20,6 +20,9 @@
 /// changes nothing. 404 for a truck that has not missed its window, 409 when its issue is closed.
 /// POST /door/missing/{shipmentId}/ask-again — Sam asks again the supplier of an issue the process handed to him:
 /// asked now, the answer due SilentMinutes later, the issue no longer Sam's; an issue not with Sam changes nothing.
+/// POST /door/rule {"callFirst": "floor" | "late"} — Sam's switch of the company's rule of whom to call first, the
+/// setting CallFirstRule of the supplier process in the SCO production: the order of "Missing" and "Call first" on his
+/// page and of GET /door/missing follow it. 400 another value; the start of the day sets it back to floor.
 /// POST /door/line/{shipmentId}/order {"part": name or item, "order": "refuse_at_door" | "take"[, "lineId"]} — Sam's
 /// order for a line of the truck from the supplier's notice, before the truck is unloaded; a refusal opens at once
 /// the issue of the replacement date (DockDoor.Supplier.Ask.Order). lineId, when given, names the line instead of part.
@@ -64,6 +67,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/door/missing" Method="GET" Call="Missing"/>
 <Route Url="/door/missing/:shipmentId/call-first" Method="POST" Call="CallFirst"/>
 <Route Url="/door/missing/:shipmentId/ask-again" Method="POST" Call="AskAgain"/>
+<Route Url="/door/rule" Method="POST" Call="DoorRule"/>
 <Route Url="/door/line/:shipmentId/order" Method="POST" Call="Order"/>
 <Route Url="/door/line/:shipmentId/cost" Method="GET" Call="Cost"/>
 <Route Url="/day" Method="GET" Call="DayNow"/>
@@ -255,6 +259,16 @@ ClassMethod Missing() As %Status
         do truck.%Set("answer", "", "null")
         do out.missing.%Push(truck), seen.%Set(rs.uid, 1)
     }
+    // these in the order of Sam's page, by the company's rule of whom to call first (the rank of GET /door/today)
+    try {
+        set rank = {}, iter = {}.%FromJSON(##class(DockDoor.Door.Today).Json(today)).missing.%GetIterator()
+        while iter.%GetNext(, .m) { do rank.%Set(m.shipmentId, m.rank) }
+        set iter = out.missing.%GetIterator(), sorted = []
+        while iter.%GetNext(.i, .x) { set order($select(rank.%IsDefined(x.shipmentId): rank.%Get(x.shipmentId), 1: 1000 + i), i) = x }
+        set r = ""
+        for { set r = $order(order(r)) quit:r=""  set i = "" for { set i = $order(order(r, i), 1, x) quit:i=""  do sorted.%Push(x) } }
+        set out.missing = sorted
+    } catch {}
     // then the trucks whose supplier has answered and that have not come: the answer moved their window, so they are
     // missed no more, but they still owe the door a truck; in the order of the answers
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.supplyShipmentId, a.issueId, a.answeredBy, %ODBCOUT(a.answeredAt) AS answeredAt, %ODBCOUT(a.newEta) AS newEta,"
@@ -310,6 +324,19 @@ ClassMethod CallFirst(shipmentId As %String) As %Status
 ClassMethod AskAgain(shipmentId As %String) As %Status
 {
     quit ..AskNow(shipmentId, "askAgain")
+}
+
+/// POST /door/rule {"callFirst": "floor" | "late"} — Sam switches the company's rule of whom to call first: the setting
+/// CallFirstRule of the supplier process. It is written in the SCO production, through the gate as the scans are
+/// (DockDoor.Gate.Receive): Sam himself gets no right to the production. Answers the settings of the process.
+ClassMethod DoorRule() As %Status
+{
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch {}
+    set rule = $select($isobject(body) && body.%IsA("%DynamicObject"): body.callFirst, 1: "")
+    if (rule '= "floor") && (rule '= "late") quit ..Reply(400, {"reason": "badRequest", "error": "callFirst is floor or late"})
+    set result = ##class(DockDoor.Gate.Service).Send("rule", {"callFirst": (rule)}, $username)
+    quit ..Reply(result.code, result.body)
 }
 
 /// Sam's call first (callFirst) or ask again (askAgain) on the latest issue of a missed truck: the request is left for

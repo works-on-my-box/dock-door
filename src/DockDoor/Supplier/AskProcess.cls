@@ -7,7 +7,8 @@
 /// waits on, now without a due time. Ask again (an issue with Sam): the supplier is asked again now, the answer due
 /// SilentMinutes later, and the issue is no longer Sam's. Answered: the process closes the issue through SCO with the supplier's name; the truck arrived:
 /// closed by arrival. SilentMinutes and CallFirstMinutes are settings of the process in the production (24 hours and
-/// 2 hours; POST /api/dock-door/day/process changes them).
+/// 2 hours; POST /api/dock-door/day/process changes them). The third setting, CallFirstRule, is the company's rule of
+/// whom to call first (POST /api/dock-door/door/rule, Sam's switch; the start of the day sets it back to floor).
 Class DockDoor.Supplier.AskProcess Extends Ens.BusinessProcessBPL
 {
 
@@ -17,7 +18,11 @@ Property SilentMinutes As %Integer(MINVAL = 1) [ InitialExpression = 1440 ];
 /// Minutes the supplier has to answer after Sam's "Call first".
 Property CallFirstMinutes As %Integer(MINVAL = 1) [ InitialExpression = 120 ];
 
-Parameter SETTINGS = "SilentMinutes:Basic,CallFirstMinutes:Basic";
+/// Whom to call first among the trucks that missed their window: floor, the truck that carries the part furthest under
+/// its floor first; late, the truck longest overdue first. Sam's page orders "Missing" and "Call first" by it.
+Property CallFirstRule As %String(VALUELIST = ",floor,late") [ InitialExpression = "floor" ];
+
+Parameter SETTINGS = "SilentMinutes:Basic,CallFirstMinutes:Basic,CallFirstRule:Basic";
 
 XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 {

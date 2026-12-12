@@ -15,7 +15,8 @@ The rules (the numbers of tests/gate_numbers.py for asOf, the clock at dayStarts
 - Whom to call first: the trucks that missed their window. First those that carry a part below its floor, the part
   furthest below its floor first (usable stock now as a share of the floor; of two such parts on one truck, the
   lower share counts); on a tie, the truck that brings its part back above the floor first, then the truck that
-  is later; among the others, the truck that is later first; then by shipment id.
+  is later; among the others, the truck that is later first; then by shipment id. That is the company's rule
+  "floor"; by its rule "late" (callFirstLate) the truck most days past its window first, then by shipment id.
 - A truck brings its part back above the floor when usable stock after today's trucks plus the truck's usable
   units of the part reach the floor; "back above the floor on" the new date of its recorded answer.
 - The question about a truck that missed its window: asked at 17:00 of the last day of its window. At the clock it
@@ -122,6 +123,8 @@ def compute(folder, day, answers):
                                 not (m["covers"] and m["covers"]["closesGap"]), -m["daysMissed"], m["shipmentId"]))
     for i, m in enumerate(missing):
         m["rank"] = i + 1
+    # the same trucks by the company's other rule of whom to call first, "late": the truck longest overdue first
+    late = [m["shipmentId"] for m in sorted(missing, key=lambda m: (-m["daysMissed"], m["shipmentId"]))]
 
     # the questions of the missing trucks at the clock
     issues = []
@@ -162,7 +165,7 @@ def compute(folder, day, answers):
     missed_by = defaultdict(int)
     for m in missing:
         missed_by[m["supplier"]] += 1
-    return {"asOf": day["asOf"], "clock": day["dayStarts"], "refusal": refusal, "callFirst": missing,
+    return {"asOf": day["asOf"], "clock": day["dayStarts"], "refusal": refusal, "callFirst": missing, "callFirstLate": late,
             "missingBySupplier": dict(sorted(missed_by.items())),
             "issues": {"answered": state("answered"), "handedToSam": state("handedToSam"),
                        "waiting": state("waiting"), "list": issues},
