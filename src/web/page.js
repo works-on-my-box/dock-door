@@ -130,12 +130,16 @@
         d.lateOrdersByStore.slice().sort((a, b) => b.value - a.value).map(s => [s.label, num(s.value)]))),
       el("div", "card", el("h3", null, "Revenue by product"), table([["Product"], ["Revenue", 1]],
         d.revenueByProduct.slice().sort((a, b) => b.value - a.value).map(p => [p.label, usd(p.value)]))));
-    const bi = el("a", null, "Open in IRIS BI");
-    bi.href = d.irisBiDashboard;
-    bi.target = "_blank";
-    bi.rel = "noopener";
-    const links = el("p", "links", bi,
-      cfg.demoLogin ? el("span", "note", "(IRIS sign-in: " + cfg.demoLogin.user + " / " + cfg.demoLogin.password + ")") : null);
+    // the online demo gives no link (null): its gatekeeper does not open the IRIS sign-in
+    let links = el("p", "links", "IRIS BI dashboard: on a local install (the online demo does not open the IRIS sign-in)");
+    if (d.irisBiDashboard) {
+      const bi = el("a", null, "Open in IRIS BI");
+      bi.href = d.irisBiDashboard;
+      bi.target = "_blank";
+      bi.rel = "noopener";
+      links = el("p", "links", bi,
+        cfg.demoLogin ? el("span", "note", "(IRIS sign-in: " + cfg.demoLogin.user + " / " + cfg.demoLogin.password + ")") : null);
+    }
     const data = d.data ? el("p", "data", "data: " + num(d.data.files) + " files, " + num(d.data.records) + " records, "
       + num(d.data.rejected) + " rejected") : null;
     return [el("h2", null, "Tasks 1\u{2013}4: the warehouse indicators"), tiles, cards, links, data];

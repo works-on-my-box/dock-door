@@ -1,6 +1,6 @@
 // Dock Door: Sam's page (index.html). It reads one answer of the API with Sam's login - GET /door/today - and builds
-// the blocks in the order of the answer: Under the floor, Needs Sam, Overnight, Due today, Missing, Air, the scanner
-// lane, the links. Every value goes into the page as text (textContent, new elements). Sam has no input field here:
+// the blocks: the three problems of the day, Under the floor, Needs Sam, the scanner lane, Air, Overnight, Due today,
+// Missing, the links. Every value goes into the page as text (textContent, new elements). Sam has no input field here:
 // his orders are buttons, the door's events come from the scanner lane. A button sends its call and shows a status
 // line while SCO works; then the page reads /door/today again.
 "use strict";
@@ -94,10 +94,18 @@
     again = pending(d) ? setTimeout(() => (busy || document.visibilityState !== "visible" ? later(today) : load()), 2000) : null;
   }
 
+  // a line that stays a few seconds after an action, while the page reads the door again
+  let flashUntil = 0;
+  function flash(text) {
+    flashUntil = Date.now() + 6000;
+    status(text);
+    setTimeout(() => { if (Date.now() >= flashUntil && $("status").textContent === text) status(""); }, 6000);
+  }
+
   function load() {
     if (!today) status("Asking SCO for the door...");
     return call(TODAY)
-      .then(d => { render(d); status(""); later(d); })
+      .then(d => { render(d); if (Date.now() >= flashUntil) status(""); later(d); })
       .catch(e => {
         status("");
         if (e.login) {
@@ -125,6 +133,11 @@
     // D6: the day from 09:00 again
     start_over: (x) => ["POST", x.url, undefined, "Starting the day over..."]
   };
+  // what Sam's order did, said for a few seconds after it: where on the page to see it
+  const DONE = {
+    refuse_at_door: x => "SCO recorded your order and asked " + x.supplier + " for the replacement date: see truck " + truck(x.shipmentId) + " in \"Due today\"",
+    take: x => "SCO recorded your order: see truck " + truck(x.shipmentId) + " in \"Due today\""
+  };
   let busy = false;
   function act(name, x) {
     if (busy) return;
@@ -133,7 +146,7 @@
     document.body.classList.add("busy");
     status(doing);
     call(path, method, body)
-      .then(r => { if (name === "scan_arrival") lastArrival = r; return load(); })
+      .then(r => { if (name === "scan_arrival") lastArrival = r; return load().then(() => { if (DONE[name]) flash(DONE[name](x)); }); })
       .catch(e => {
         if (e.login) return load();
         // STUB until the step that builds the endpoint (line A: D3, D5; D6): the call is sent as agreed and
@@ -173,17 +186,34 @@
     for (const t of d.dueToday) due[t.shipmentId] = t;
     for (const m of d.missing) miss[m.shipmentId] = m;
     const fill = (id, kids) => $(id).replaceChildren(...kids.filter(k => k));
+    fill("problems", problems(d));
     fill("under", under(d));
     fill("needs", needs(d, due, miss));
     $("needs").hidden = d.needsSam.length === 0;
+    fill("scanner", scanner(d, due));
+    fill("air", air(d));
     fill("overnight", overnight(d));
     fill("due", dueToday(d));
     fill("missing", missing(d));
-    fill("air", air(d));
-    fill("scanner", scanner(d, due));
     fill("foot", foot(d));
     $("today").hidden = false;
   }
+
+  // the three problems of the day with their numbers, each a link to its block: late suppliers (Missing), expiring
+  // stock (the page of the four tasks, task 4), damp air (Air, task 3)
+  function problems(d) {
+    const o = d.overnight, x = d.expiring || {}, a = d.air;
+    const plate = (href, title, ...text) => { const p = el("a", "problem", el("b", null, title), " ", ...text); p.href = href; return p; };
+    return [
+      plate("#missing", "Late suppliers", plural(d.missing.length, "truck", "trucks") + " missed their window" + SEP
+        + plural(o.answered, "new date", "new dates") + " from the suppliers' own pages overnight" + SEP + num(o.handedToSam) + " with you"),
+      plate((d.links || {}).tasks || "tasks.html", "Expiring stock", plural(x.shortLabels, "short label", "short labels") + " at the door today"
+        + SEP + (typeof x.pct === "number" ? x.pct.toFixed(1) + "% of the stock cannot ship" : "the stock that cannot ship"), taskTag(4)),
+      plate("#air", "Damp air", a.rule || "no damp hours in the next 24 hours", taskTag(3))];
+  }
+
+  // what a missing truck brings against the floor: "70 now + 210 on today's trucks + 440 on this truck"
+  const covered = c => num(c.stock) + " now" + (c.today ? " + " + num(c.today) + " on today's trucks" : "") + " + " + num(c.qty) + " on this truck";
 
   function under(d) {
     const cards = d.underFloor.map(u => el("div", "floor",
@@ -204,8 +234,9 @@
         const c = x.cost, t = due[x.shipmentId];
         const promised = t && t.window.from === d.asOf ? ", promised today" : "";
         const others = c.otherOnTheWay.map(o => num(o.qty) + " from " + o.supplier + (o.due === "today" ? ", due today" : ", " + plural(o.lateDays, "day", "days") + " late"));
+        const k = x.checked;
         return el("div", "need notice",
-          el("div", "what", "Turn it back at the door?", x.scenario ? tag("scenario line", "muted", "The one short label of the recorded day") : null),
+          el("div", "what", "Turn it back at the door?"),
           el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + promised),
           el("div", "line", el("b", null, part(x.part) + " " + num(x.qty)), ": label date " + labelDay(x.labelDate) + ", " + plural(x.daysLeft, "day", "days") + " left"),
           el("ul", "cost",
@@ -214,19 +245,26 @@
             el("li", null, "If you take it: ", el("b", null, "+" + num(c.expiringIfTaken)), " units that cannot ship", taskTag(4)),
             c.replacementNotBefore ? el("li", null, "Replacement: not before " + dm(c.replacementNotBefore)) : null,
             others.length ? el("li", null, "Also on the way: " + others.join("; ")) : null),
-          el("div", "acts", ...x.actions.map(a => button(a, x))));
+          // the one way by the 21-day rule of task 2: a line on this card fails it
+          el("div", "rec", el("b", null, "Recommended: refuse"), DASH + "the stores will not take it; taking adds " + num(c.expiringIfTaken) + " units that cannot ship"),
+          el("div", "acts", ...x.actions.map(a => button(a, x))),
+          el("div", "proc", "Refuse: the door turns the line back, SCO asks " + x.supplier + " for the replacement date"),
+          k ? el("div", "proc", plural(k.lines, "notice line", "notice lines") + " on " + plural(k.trucks, "truck", "trucks")
+            + " checked against the 21-day rule; this one fails" + (x.scenario ? " (a scenario line)" : "")) : null);
       }
       if (x.kind === "call_first") {
-        const m = miss[x.shipmentId], c = x.covers;
+        const m = miss[x.shipmentId], c = x.covers, p = m && m.process;
         return el("div", "need call",
           el("div", "what", "Call first", m ? el("span", "rank", "#" + m.rank) : null),
           el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + (m ? ", " + plural(m.daysLate, "day", "days") + " late" : "")),
           el("div", "line", c.closesGap
             ? ["brings " + part(c.part) + " back above the floor: ", el("b", null, num(c.after) + " of " + num(c.floor))]
             : ["brings " + part(c.part) + " to ", el("b", null, num(c.after) + " of " + num(c.floor))],
-            " (" + num(c.stock) + " now, " + num(c.qty) + " on the truck)"),
-          m ? el("div", "proc", processText(m.process)) : null,
-          el("div", "acts", ...x.actions.map(a => button(a, x))));
+            " (" + covered(c) + ")"),
+          p ? el("div", "proc", "SCO asked the supplier " + when(p.askedAt) + SEP + "answer due by " + when(p.answerDueBy) + SEP + "then yours") : null,
+          el("div", "acts", ...x.actions.map(a => button(a, x)),
+            m ? link("supplier's page", m.supplierPage, "The link comes when SCO asks the supplier") : null),
+          el("div", "proc", "SCO asks him again now, on his page; answer due in 2 h"));
       }
       if (x.kind === "supplier_silent") {
         const m = miss[x.shipmentId];
@@ -325,7 +363,8 @@
         c ? el("div", "cov", part(c.part) + " " + num(c.stock) + " of " + num(c.floor) + ": ",
           c.closesGap ? el("b", null, a ? part(c.part) + " back above the floor on " + dm(a.newDate) + ": " + num(c.after) + " of " + num(c.floor)
             : "brings " + part(c.part) + " back above the floor: " + num(c.after) + " of " + num(c.floor))
-            : "brings " + num(c.qty) + ", " + num(c.after) + " of " + num(c.floor)) : null,
+            : "brings " + num(c.qty) + ", " + num(c.after) + " of " + num(c.floor),
+          " (" + covered(c) + ")") : null,
         el("div", "lines", ...m.lines.map(lineRow)),
         ...orderRows(m),
         a ? answerText(m) : el("div", "proc " + p.state, processText(p)),

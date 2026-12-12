@@ -222,7 +222,10 @@ ClassMethod Dashboard() As %Status
         do issues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "severityText": ($case(rs.severity, 1: "critical", 2: "high", 3: "medium", 4: "low", 5: "lowest", : "")), "day": (rs.impactedObjectId)})
     }
     set out.humidityIssues = issues
+    // the IRIS BI dashboard opens behind the IRIS sign-in; a seat of the online demo does not let that out (its
+    // gatekeeper passes only the page and the API), so there the link is null
     set out.irisBiDashboard = "/csp/dock-door/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Dock%20Door/Warehouse.dashboard"
+    if $system.Util.GetEnviron("DOCKDOOR_SEAT_KEY") '= "" do out.%Set("irisBiDashboard", "", "null")
     // the data loaded: files, records and rejected rows (the answer of the loader, kept by DockDoor.Setup)
     set loaded = {}.%FromJSON($get(^DockDoor("loaded"), "{}"))
     set data = {"files": 0, "records": 0, "rejected": 0}

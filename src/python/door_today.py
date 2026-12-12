@@ -3,7 +3,8 @@
 build(source, gate, asOf, demo) returns the answer as a dict; DockDoor.Door.Today runs it in IRIS (Embedded Python)
 with ScoSource. The numbers come from two places:
 - SCO: the data model (products, suppliers, lower thresholds, lots in stock, supply shipments and their lines, the
-  task 1 KPI SupplierOnTimeDelivery, the humidity readings and the humidity issues of task 3); the warehouse clock
+  task 1 KPI SupplierOnTimeDelivery, the task 4 KPI ExpiringInventoryShare, the humidity readings and the humidity
+  issues of task 3); the warehouse clock
   (DockDoor.Day); the usual delay of each supplier (DockDoor.Supplier.Window, the one rule of the delivery window);
   the questions of the door - the SupplierOwesDate issue of each truck that missed its window, the state of its
   supplier process and the link of the question (DockDoor.Supplier.Ask), the suppliers' answers (SupplierAnswer) -
@@ -119,6 +120,12 @@ class ScoSource:
         kpi = json.loads(self.iris.cls("DockDoor.KpiReader").Read("SupplierOnTimeDelivery", "supplier")._ToJSON())
         return {v["label"]: (int(v["details"]["rawValue"]), int(v["details"]["baseValue"])) for v in kpi.get("values", [])}
 
+    def expiring(self):
+        # task 4 where it works: the KPI ExpiringInventoryShare of SCO, read as the page of the four tasks reads it
+        # (GET /dashboard): units that cannot ship and units in stock
+        v = json.loads(self.iris.cls("DockDoor.KpiReader").Read("ExpiringInventoryShare", "")._ToJSON())["values"][0]
+        return float(v["details"]["rawValue"]), float(v["details"]["baseValue"])
+
     def humidity(self, as_of, start, end):
         # the readings with their source: "sample forecast" when the feed replays the saved storm
         return [(moment(r[0]), r[1], r[2]) for r in self.q(
@@ -222,19 +229,25 @@ def build(src, gate, as_of, demo=None):
     for sid, n, item, quantity, uid in sorted(src.lines()):
         lines_of[sid].append((n, item, quantity, uid))
     usual = src.usual(sorted({s[1] for s in shipments if s[1]}))
-    trucks = []
+    # the trucks in transit now, and those the door received today (only for the short labels of the day)
+    trucks, arrived = [], []
     for sid, supplier, shipped, committed, delivered in sorted(shipments, key=lambda s: (str(s[3]), s[1], s[0])):
-        if not shipped or day(shipped) > today or (delivered and day(delivered) <= today):
+        if not shipped or day(shipped) > today or (delivered and day(delivered) < today):
             continue
         start = day(committed)
         end = start + timedelta(days=usual.get(supplier, 0))
         status = "inWindow" if start <= today <= end else "missed" if end < today else "later"
-        trucks.append({"id": sid, "supplierId": supplier, "supplier": suppliers.get(supplier, supplier),
-                       "start": start, "end": end, "status": status, "lines": lines_of[sid]})
+        (arrived if delivered and day(delivered) == today else trucks).append(
+            {"id": sid, "supplierId": supplier, "supplier": suppliers.get(supplier, supplier),
+             "start": start, "end": end, "status": status, "lines": lines_of[sid]})
 
     notices = {x["shipmentId"]: {l["lineNumber"]: l for l in x["lines"]} for x in record.get("notices", [])}
     label = lambda sid, n: notices.get(sid, {}).get(n, {}).get("labelDate")
     good = lambda sid, n: label(sid, n) is None or day(label(sid, n)) >= cutoff
+    # the notice lines of the trucks due or overdue today checked against the 21-day rule: now, and all day long
+    checked = [(t["id"], n) for t in trucks if t["status"] != "later" for n, _, _, _ in t["lines"] if label(t["id"], n)]
+    short_today = sum(1 for t in trucks + arrived if t["status"] != "later" for n, _, _, _ in t["lines"]
+                      if label(t["id"], n) and not good(t["id"], n))
     todays = [t for t in trucks if t["start"] == today]
     tonight = dict(usable)
     for t in todays:
@@ -266,8 +279,10 @@ def build(src, gate, as_of, demo=None):
             if item in under and good(t["id"], n) and (share is None or usable[item] / floors[item] < share):
                 share = usable[item] / floors[item]
                 after = number(tonight[item] + quantity)
-                covers = {"part": name(item), "stock": under[item][0], "floor": under[item][1], "qty": number(quantity),
-                          "closesGap": after >= floors[item], "after": after}
+                # after = usable now + the usable units on today's trucks + this truck's units
+                covers = {"part": name(item), "stock": under[item][0], "today": number(tonight[item] - usable[item]),
+                          "floor": under[item][1], "qty": number(quantity), "closesGap": after >= floors[item],
+                          "after": after}
         q = questions.get(t["id"]) or {"issueId": None, "process": process_of({}), "supplierPage": None}
         missing.append({"t": t, "share": share,
                         "out": {"rank": 0, "shipmentId": t["id"], "supplier": t["supplier"],
@@ -290,6 +305,8 @@ def build(src, gate, as_of, demo=None):
                           "part": name(item), "qty": number(quantity), "labelDate": label(t["id"], n),
                           "daysLeft": (day(label(t["id"], n)) - today).days,
                           "scenario": bool(notices[t["id"]][n].get("scenario")),
+                          # the notice lines checked against the 21-day rule, of which this one fails
+                          "checked": {"lines": len(checked), "trucks": len({s for s, _ in checked})},
                           # the four facts of the price, counted in SCO for this line
                           "cost": src.price(uid)["cost"],
                           "actions": ["refuse_at_door", "take"]})
@@ -349,11 +366,16 @@ def build(src, gate, as_of, demo=None):
 
     arriving = {a["shipmentId"]: a["at"] for a in record.get("arrivals", [])}
     on_time = src.on_time(as_of)  # task 1: the supplier's count, "n of m" on time
+    cannot, in_stock = src.expiring()  # task 4: the stock that cannot ship
     return {
         "asOf": as_of,
         "clock": at,
         "title": "Dock Door" + DOT + "{} {}".format(dm(today), today.year) + DOT + at,
         "subtitle": "Sam's orders for today",
+        # expiring stock: the notice lines of today's trucks that fail the 21-day rule, received or not, and the share
+        # of the stock that cannot ship (task 4, KPI ExpiringInventoryShare, as the page of the four tasks shows it)
+        "expiring": {"shortLabels": short_today,
+                     "pct": round(100 * cannot / in_stock, 2) if in_stock else None},
         "underFloor": [{"part": name(item), "stock": s, "floor": f,
                         "onTrucks": {"qty": number(sum(q for t in trucks if t["status"] != "later"
                                                        for _, i2, q, _ in t["lines"] if i2 == item)),

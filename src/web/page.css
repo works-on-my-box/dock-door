@@ -38,7 +38,7 @@ td.n,th.n{text-align:right}
 
 /* tasks.html */
 .back{margin-left:auto;font-size:13px}
-.author{color:var(--muted);font-size:13px;max-width:980px;margin:10px 0 0}
+.author{color:var(--muted);font-size:12px;max-width:980px;margin:18px 0 0}
 
 /* Sam's page, index.html (door.js) */
 .status{margin:0;padding:0 20px;min-height:0;font-size:13px;color:var(--accent)}
@@ -54,7 +54,14 @@ h2 .count{font-weight:400;color:var(--muted);font-size:13px}
 .tag.soft{background:#f3ecf9;color:#6b3fa0}
 .tag.under,.tag.short{background:#fdecea;color:var(--today)}
 .tag.order{background:#fff4d6;color:#7a5200}
-.under h2{margin-top:10px}
+.roles{margin:0 0 4px;font-size:13px;color:var(--muted)}
+.problems{display:flex;gap:10px;flex-wrap:wrap}
+.problem{flex:1 1 300px;background:var(--card);border-radius:8px;padding:5px 12px;font-size:13px;color:var(--ink);text-decoration:none;box-shadow:0 1px 2px rgba(0,0,0,.1);border-left:4px solid var(--accent)}
+.problem:hover{background:#eef3fd}
+.problem b{color:var(--accent)}
+.need .rec{font-size:13px;margin-top:4px}
+.under h2{margin-top:8px}
+.needs h2{margin:10px 0 6px}
 .floors{display:flex;gap:10px;flex-wrap:wrap}
 .floor{background:var(--card);border-radius:8px;padding:8px 12px;flex:1 1 170px;box-shadow:0 1px 2px rgba(0,0,0,.1);border-left:4px solid var(--today)}
 .fname{font-weight:600}
@@ -69,9 +76,9 @@ h2 .count{font-weight:400;color:var(--muted);font-size:13px}
 .need.silent{border-top-color:#b7791f}
 .need .what{font-weight:700;display:flex;align-items:center;gap:6px}
 .need .who{color:var(--muted);font-size:13px;margin:2px 0 4px}
-.need .proc{color:var(--muted);font-size:12px;margin-top:4px}
+.need .proc{color:var(--muted);font-size:12px;margin-top:3px}
 .cost{margin:6px 0 0;padding-left:18px;font-size:13px}
-.cost li{margin:2px 0}
+.cost li{margin:1px 0}
 .rank{display:inline-block;min-width:26px;margin-right:4px;font-weight:700;color:var(--accent)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
 .act{font:inherit;font-size:13px;padding:5px 10px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;text-decoration:none}

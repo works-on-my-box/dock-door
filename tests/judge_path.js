@@ -87,12 +87,15 @@ async function main() {
       await page.locator("#today").waitFor({state: "visible"});
     });
     const card = page.locator("#needs .need.notice").filter({hasText: "truck " + nt});
+    const c0 = call.covers, n0 = x => Number(x).toLocaleString("en-US");
+    const sum0 = "(" + n0(c0.stock) + " now" + (c0.today ? " + " + n0(c0.today) + " on today's trucks" : "") + " + " + n0(c0.qty) + " on this truck)";
     check("1. the first screen: " + d.title + "; the short label of " + nt + " (on paper " + notice.cost.paper + " of " + notice.cost.floor
-      + ", usable " + notice.cost.usable + "); the first truck to call " + ct,
-      [d.title, true, true, true], [await page.locator("#title").textContent(),
+      + ", usable " + notice.cost.usable + "); the first truck to call " + ct + ", " + c0.after + " of " + c0.floor + " " + sum0,
+      [d.title, true, true, true, true], [await page.locator("#title").textContent(),
         await card.textContent().then(t => t.includes(notice.cost.paper + " of " + notice.cost.floor)),
         await card.textContent().then(t => t.includes(notice.cost.usable + " of " + notice.cost.floor)),
-        await page.locator("#needs .need.call").first().textContent().then(t => t.includes("truck " + ct))]);
+        await page.locator("#needs .need.call").first().textContent().then(t => t.includes("truck " + ct)),
+        await page.locator("#needs .need.call").first().textContent().then(t => t.includes(n0(c0.after) + " of " + n0(c0.floor) + " " + sum0))]);
 
     const ordered = part(notice.part) + ": refuse at the door" + DASH + "Sam, " + d.clock;
     await step("2. Refuse at the door", async () => {
@@ -154,6 +157,12 @@ async function main() {
       [playedLines.every(x => x.every(s => panel.includes(s))), record.every(s => panel.includes(s)), stock.every(s => panel.includes(s)),
         dry.every(s => panel.includes(s)), panel.includes(onTime),
         [playedLines.length ? at(playedLines[0][0]) : -1, at("Record in SCO"), at("Stock against the floor"), at(dry[0]), at(onTime)].every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1]))]);
+    // the first truck to call after the scan: its part's usable stock now counts the lots of the scan, and no truck
+    // of today is left to bring more of it
+    const cc = d.underFloor.find(u => part(u.part) === part(c0.part));
+    const now4 = cc.stock + scan.lines.filter(l => part(l.name) === part(cc.part) && l.labelDate >= usableFrom).reduce((s, l) => s + l.quantity, 0);
+    const sum4 = "(" + n(now4) + " now + " + n(c0.qty) + " on this truck)";
+    check("4. after the scan the line of " + ct + " adds up: " + sum4, true, await row("missing", ct).textContent().then(t => t.includes(sum4)));
     await shot(4, page.locator("#scanner .arrived"));
     await page.setViewportSize({width: 390, height: 844});
     check("4. the panel at 390 px: no horizontal scroll", false, await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth));

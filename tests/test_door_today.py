@@ -35,15 +35,17 @@ CATEGORY = "Supplier owes a date"
 STEP_WAIT_S = 10
 
 FIELDS = {
-    "top": {"asOf", "clock", "title", "subtitle", "underFloor", "needsSam", "overnight", "dueToday", "missing", "air",
-            "scanner", "links", "demo"},
+    "top": {"asOf", "clock", "title", "subtitle", "expiring", "underFloor", "needsSam", "overnight", "dueToday",
+            "missing", "air", "scanner", "links", "demo"},
+    "expiring": {"shortLabels", "pct"},
     "underFloor": {"part", "stock", "floor", "onTrucks"},
     "onTrucks": {"qty", "trucks"},
-    "short_life_notice": {"kind", "shipmentId", "supplier", "part", "qty", "labelDate", "daysLeft", "scenario", "cost",
-                          "actions"},
+    "short_life_notice": {"kind", "shipmentId", "supplier", "part", "qty", "labelDate", "daysLeft", "scenario",
+                          "checked", "cost", "actions"},
+    "checked": {"lines", "trucks"},
     "cost": {"paper", "usable", "floor", "otherOnTheWay", "replacementNotBefore", "lotsNext", "expiringIfTaken"},
     "call_first": {"kind", "shipmentId", "supplier", "covers", "actions"},
-    "covers": {"part", "stock", "floor", "qty", "closesGap", "after"},
+    "covers": {"part", "stock", "today", "floor", "qty", "closesGap", "after"},
     "supplier_silent": {"kind", "issueId", "supplier", "shipmentId", "silentHours", "actions"},
     "new_date_missed": {"kind", "issueId", "supplier", "shipmentId", "promised", "actions"},
     "soft_goods_damp": {"kind", "issueId", "lotNumber", "part", "zone", "dampFrom", "handedToSamAt"},
@@ -97,6 +99,7 @@ def check_fields(t, d):
             bad.append("{}: {}".format(where, sorted(set(obj) ^ FIELDS[kind])))
 
     same("answer", d, "top")
+    same("expiring", d["expiring"], "expiring")
     for u in d["underFloor"]:
         same("underFloor", u, "underFloor")
         same("underFloor.onTrucks", u["onTrucks"], "onTrucks")
@@ -104,6 +107,7 @@ def check_fields(t, d):
         same("needsSam." + x["kind"], x, x["kind"])
         if x["kind"] == "short_life_notice":
             same("needsSam.cost", x["cost"], "cost")
+            same("needsSam.checked", x["checked"], "checked")
         if x["kind"] == "call_first":
             same("needsSam.covers", x["covers"], "covers")
     same("overnight", d["overnight"], "overnight")
@@ -238,6 +242,25 @@ def compare(t, d, n, p, day, answers, at):
             t.check_map(name, want[key], have[key])
         else:
             t.check(name, want[key], have[key])
+
+    # what a missing truck brings: usable now + the usable units on today's trucks + its own units = after
+    covers = [x["covers"] for x in d["missing"] + [y for y in d["needsSam"] if y["kind"] == "call_first"] if x["covers"]]
+    t.check("door today {}: every covers adds up: now + on today's trucks + on this truck = after".format(at), [],
+            [c for c in covers if c["stock"] + c["today"] + c["qty"] != c["after"]])
+    t.check_map("door today {}: covers, the usable units on today's trucks (tests/gate_day.py)".format(at),
+                {m["shipmentId"]: m["covers"]["afterTodaysTrucks"] - m["covers"]["usable"] for m in p["callFirst"] if m["covers"]},
+                {m["shipmentId"]: m["covers"]["today"] for m in d["missing"] if m["covers"]})
+    # the notice lines of the trucks due or overdue today against the 21-day rule: how many, and how many fail
+    cutoff = (date.fromisoformat(d["asOf"]) + timedelta(days=21)).isoformat()
+    due = {x["shipmentId"] for x in n["trucks"] if x["status"] != "later"}
+    lines = [(x["shipmentId"], l["labelDate"]) for x in day["notices"] if x["shipmentId"] in due for l in x["lines"]]
+    t.check("door today {}: the short label says how many notice lines on how many trucks were checked, and the day's "
+            "short labels".format(at),
+            ([{"lines": len(lines), "trucks": len({s for s, _ in lines})}] * len(p["refusal"]),
+             sum(1 for _, lab in lines if lab < cutoff)),
+            ([x["checked"] for x in d["needsSam"] if x["kind"] == "short_life_notice"], d["expiring"]["shortLabels"]))
+    t.check("door today {}: the stock that cannot ship, as the page of the four tasks reads it (task 4)".format(at),
+            t.get("/api/dock-door/dashboard")["kpis"]["expiringInventory"]["pct"], d["expiring"]["pct"])
 
 
 def check_air(t, d, clock):
