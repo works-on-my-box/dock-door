@@ -4,7 +4,7 @@
 
 **Online demo** (no login): https://dock-door.treadlehq.com/ · **Video**: <video link> · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
 
-Sam would open this page every morning. The demo plays Friday 11 Dec 2026, the day of the contest snapshot, so the stock, the trucks and the suppliers' records on the first screen are the contest data as they are.
+Follow one late truck from Sam’s call to the supplier’s reply. The demo starts at the dock at 09:00 on Friday 11 Dec 2026, with the stock and truck records from the contest snapshot.
 
 ## Five steps on Sam's page
 
@@ -12,7 +12,7 @@ Open the online demo (or http://localhost:52775/dock-door/ after the install) an
 
 1. **Open the page:** "Dock Door · 11 Dec 2026 · 09:00", what is under the floor and what needs Sam.
 2. **Before the truck:** "Refuse at the door" on the line with a short label, Candy Canes 430 on Golden Oven's truck `a4d7b9fc`.
-3. **Whom to call first:** "Call first" on the top truck of "Missing", Cocoa Ridge Chocolatiers `d9882c88`. The company's rule above the cards, "CrunchCo rules", switches the order: by "the longest overdue first" truck `182704d3` heads "Missing" instead of `d9882c88`.
+3. **Whom to call first:** "Call first" on the top truck of "Missing", Cocoa Ridge Chocolatiers `d9882c88`. The company's rule above the cards, "CrunchCo rules", switches the order: by "the longest overdue first" truck `182704d3` heads "Missing" instead of `d9882c88`. The list includes trucks already handed to Sam. Only trucks still awaiting a supplier reply in SCO get a call card, so the first card can differ from the first truck. Answered trucks come last. Switch back to "the emptiest shelf first" before continuing.
 4. **The door carries it out:** "scan arrival" on truck `cbe56f78` (09:40) in the lane "Scanner at the door", right under "Needs Sam".
 5. **The supplier answers:** "supplier's page" on truck `d9882c88`, the new date 12 Dec; back on Sam's page, the page catches up in a few seconds.
 

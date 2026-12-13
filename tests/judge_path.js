@@ -88,7 +88,7 @@ async function main() {
     });
     const card = page.locator("#needs .need.notice").filter({hasText: "truck " + nt});
     const c0 = call.covers, n0 = x => Number(x).toLocaleString("en-US");
-    const sum0 = "(" + n0(c0.stock) + " now" + (c0.today ? " + " + n0(c0.today) + " on today's trucks" : "") + " + " + n0(c0.qty) + " on this truck)";
+    const sum0 = "(" + n0(c0.stock) + " now" + (c0.today ? " + " + n0(c0.today) + " usable on today's trucks" : "") + " + " + n0(c0.qty) + " on this truck)";
     check("1. the first screen: " + d.title + "; the short label of " + nt + " (on paper " + notice.cost.paper + " of " + notice.cost.floor
       + ", usable " + notice.cost.usable + "); the first truck to call " + ct + ", " + c0.after + " of " + c0.floor + " " + sum0,
       [d.title, true, true, true, true], [await page.locator("#title").textContent(),

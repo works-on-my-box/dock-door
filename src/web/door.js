@@ -215,7 +215,7 @@
   }
 
   // what a missing truck brings against the floor: "70 now + 210 on today's trucks + 440 on this truck"
-  const covered = c => num(c.stock) + " now" + (c.today ? " + " + num(c.today) + " on today's trucks" : "") + " + " + num(c.qty) + " on this truck";
+  const covered = c => num(c.stock) + " now" + (c.today ? " + " + num(c.today) + " usable on today's trucks" : "") + " + " + num(c.qty) + " on this truck";
   // minutes of the process as Sam says them: "24 h", "2 h", "1 min"
   const span = m => typeof m !== "number" ? "-" : m % 60 === 0 ? (m / 60) + " h" : m + " min";
   const late = d => !!d.rules && d.rules.callFirst === "late";
