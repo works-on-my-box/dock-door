@@ -2,7 +2,7 @@
 
 **TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. The new date goes straight into SCO. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones.
 
-**Online demo** (no login): https://dock-door.treadlehq.com/ · **Video**: <video link> · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
+**Online demo** (no login): https://dock-door.treadlehq.com/ · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
 
 Follow one late truck from Sam’s call to the supplier’s reply. The demo starts at the dock at 09:00 on Friday 11 Dec 2026, with the stock and truck records from the contest snapshot. On a Monday morning Sam would face the same two decisions before unloading starts.
 
@@ -12,7 +12,7 @@ Open the online demo (or http://localhost:52775/dock-door/ after the install) an
 
 1. **Open the page:** "Dock Door · 11 Dec 2026 · 09:00", what is under the floor and what needs Sam.
 2. **Before the truck:** "Refuse at the door" on the line with a short label, Candy Canes 430 on Golden Oven's truck `a4d7b9fc`.
-3. **Whom to call first:** Try "the longest overdue first" under "CrunchCo rules". Truck `182704d3` heads "Missing" but Sam already has it. The first "Call first" card shows truck `317ecdbc`. Switch back to "the emptiest shelf first" and press "Call first" on Cocoa Ridge Chocolatiers' truck `d9882c88`.
+3. **Whom to call first:** Try "the longest overdue first" under "CrunchCo rules". Truck `182704d3` heads "Missing": its supplier missed the deadline to answer, so SCO has already handed that question to Sam. The first "Call first" card shows truck `317ecdbc`. Switch back to "the emptiest shelf first" and press "Call first" on Cocoa Ridge Chocolatiers' truck `d9882c88`: SCO asks that supplier again on his page and waits two hours for his answer instead of 24.
 4. **The door carries it out:** "scan arrival" on truck `cbe56f78` (09:40) in the lane "Scanner at the door", right under "Needs Sam".
 5. **The supplier answers:** Open "supplier's page" on truck `d9882c88`, enter 12 Dec and press "Send new date". Return to Sam's page and refresh it. Find `d9882c88` under "Missing" and look for "Due 12 Dec".
 
@@ -84,7 +84,7 @@ The scanner and the warehouse system stay where they are. They post what happens
 Requires Docker with Compose, nothing else: no keys, no logins, no local InterSystems installation (the check commands in the tables below use `curl`; `./setup.sh` and `./test.sh` do not).
 
 ```bash
-git clone <this repository> dock-door && cd dock-door
+git clone https://github.com/works-on-my-box/dock-door.git dock-door && cd dock-door
 ./setup.sh
 ```
 
@@ -114,7 +114,7 @@ Stop: `docker compose stop -t 60` (data kept). Remove: `docker compose down`.
 The SCO image has no IPM client, and in this image the IPM client installs from `%SYS` only (from `SC` its installer stops with `ERROR #5770`). Copy a fresh clone into the SCO container (not one the Docker install above has run in: its web gateway leaves `webgateway/durable/` there owned by root, and `docker cp` stops on it) and open a terminal in `%SYS`:
 
 ```bash
-git clone <this repository> dock-door-ipm
+git clone https://github.com/works-on-my-box/dock-door.git dock-door-ipm
 docker cp dock-door-ipm <sco container>:/home/irisowner/dock-door
 docker exec -it <sco container> iris session IRIS -U %SYS
 ```
