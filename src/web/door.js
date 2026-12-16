@@ -138,7 +138,8 @@
   // what Sam's order did, said for a few seconds after it: where on the page to see it
   const DONE = {
     refuse_at_door: x => "SCO recorded your order and asked " + x.supplier + " for the replacement date: see truck " + truck(x.shipmentId) + " in \"Due today\"",
-    take: x => "SCO recorded your order: see truck " + truck(x.shipmentId) + " in \"Due today\""
+    take: x => "SCO recorded your order: see truck " + truck(x.shipmentId) + " in \"Due today\"",
+    call_first: x => "SCO asked " + x.supplier + " again, on his page: see truck " + truck(x.shipmentId) + " in \"Missing\""
   };
   let busy = false;
   function act(name, x) {
@@ -281,7 +282,7 @@
             : ["brings " + part(c.part) + " to ", el("b", null, num(c.after) + " of " + num(c.floor))],
             " (" + covered(c) + ")") : null;
         return el("div", "need call",
-          el("div", "what", "Call first", m ? el("span", "rank", "#" + m.rank) : null),
+          el("div", "what", "Call first", m ? el("span", "rank", "#" + m.rank + " in Missing") : null),
           el("div", "who", x.supplier + ", truck " + truck(x.shipmentId) + (m ? ", " + plural(m.daysLate, "day", "days") + " late" : "")),
           // the trucks handed to Sam are "Yours: no answer"; these are the longest overdue of those SCO is still asking
           late(d) && m ? el("div", "line", el("b", null, plural(m.daysLate, "day", "days") + " late"), DASH + "the longest overdue of the trucks SCO is still asking") : null,
@@ -294,9 +295,9 @@
       if (x.kind === "supplier_silent") {
         const m = miss[x.shipmentId];
         return el("div", "need silent",
-          el("div", "what", "Yours: no answer", m ? el("span", "rank", "#" + m.rank) : null),
+          el("div", "what", "Yours: no answer", m ? el("span", "rank", "#" + m.rank + " in Missing") : null),
           el("div", "who", x.supplier + ", truck " + truck(x.shipmentId)),
-          el("div", "line", "silent for " + plural(x.silentHours, "hour", "hours") + (m && m.covers ? "; carries " + part(m.covers.part) + ", " + num(m.covers.stock) + " of " + num(m.covers.floor) : "")),
+          el("div", "line", "silent for " + plural(Math.floor(x.silentHours), "hour", "hours") + (m && m.covers ? "; carries " + part(m.covers.part) + ", " + num(m.covers.stock) + " of " + num(m.covers.floor) : "")),
           el("div", "acts", ...x.actions.map(a => button(a, x))));
       }
       if (x.kind === "new_date_missed") {
