@@ -1,6 +1,6 @@
 # Dock Door
 
-**TL;DR.** When a truck misses its window, SCO has no new date until somebody calls the supplier. Dock Door lets the supplier answer for his own truck: the SCO process opens one question on a page of his own, his new date lands in SCO, and silence hands the question to Sam. At the door, the scanner writes what the snapshot never had: the actual arrival and every lot with its label date and zone. Sam decides first, at 09:00: which late truck to chase, and which short-dated line to turn back; the door's scanner and the supplier carry out what he decides.
+**TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. The new date goes straight into SCO. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones.
 
 **Online demo** (no login): https://dock-door.treadlehq.com/ · **Video**: <video link> · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
 
