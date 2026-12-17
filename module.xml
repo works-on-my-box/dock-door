@@ -3,9 +3,9 @@
   <Document name="dock-door.ZPM">
     <Module>
       <Name>dock-door</Name>
-      <Version>1.0.0</Version>
-      <Description>Dock Door: the dock door of a warehouse on InterSystems Supply Chain Orchestrator (SCO) on the day of the contest snapshot - the trucks of the day, the supplier's answer to a missed window and the receiving at the door as SCO records and issues, Business KPIs on SCO cubes, a REST API, an IRIS BI dashboard and a humidity feed in the SCO production, with the CrunchCo data. Install into the SC namespace of SCO 2026.1.</Description>
-      <Keywords>supply chain,SCO,IRIS BI,KPI,REST,dashboard,receiving</Keywords>
+      <Version>1.0.1</Version>
+      <Description>Dock Door: the dock door of a warehouse on InterSystems Supply Chain Orchestrator (SCO) on the day of the contest snapshot - the trucks of the day, the supplier's answer to a missed window and the receiving at the door as SCO records and issues, Business KPIs on SCO cubes, a REST API with its interactive docs (Swagger UI at /docs, for any %CSP.REST class: DockDoor.REST.Docs), an IRIS BI dashboard and a humidity feed in the SCO production, with the CrunchCo data. Install into the SC namespace of SCO 2026.1.</Description>
+      <Keywords>supply chain,SCO,IRIS BI,KPI,REST,OpenAPI,Swagger UI,dashboard,receiving</Keywords>
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
       <!-- the setup adds hosts to the running SCO production, which commits any open transaction: the package is

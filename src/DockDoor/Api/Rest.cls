@@ -48,7 +48,9 @@
 /// instance which seat it is and when the visitor's lease ends: GET /door/today returns it as demo. Only with the header
 /// X-DockDoor-Seat-Key equal to the variable DOCKDOOR_SEAT_KEY of the container (docker-compose.demo.yml); the gatekeeper
 /// drops that header from visitors' requests and refuses them the path. Without the variable (a local install) 404.
-Class DockDoor.Api.Rest Extends %CSP.REST
+/// GET /docs — this API in Swagger UI, with "Try it out", and GET /openapi.json — its OpenAPI description, both built
+/// from this class when asked (DockDoor.REST.Docs); the same login and rights as the routes, none for the scanner.
+Class DockDoor.Api.Rest Extends DockDoor.REST.Docs
 {
 
 Parameter CONTENTTYPE = "application/json";
@@ -82,6 +84,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 </Routes>
 }
 
+/// GET /lots/next?item=PART003[&amp;asOf=2026-12-11][&amp;minDays=21][&amp;location=LOC-WARE-001] — the in-stock lot
+/// (quantity above 0) of the item that expires next: lots that expire before <var>asOf</var> (expired) or before
+/// <var>asOf</var> + <var>minDays</var> days, 00:00 (too soon to ship) are skipped and counted; of the rest the earliest
+/// expiration wins, equal ones by the smaller lot id. <var>asOf</var> defaults to the app's asOf (DockDoor.AsOf: Friday
+/// 2026-12-11, the contest snapshot). Errors: 400 bad or missing parameter, 404 with reason unknownItem or noLotToShip.
 ClassMethod NextLot() As %Status
 {
     set result = ..NextLotAnswer($get(%request.Data("item", 1)), $get(%request.Data("asOf", 1), ##class(DockDoor.AsOf).Date()),
@@ -467,7 +474,7 @@ ClassMethod DayNow() As %Status
     quit ..Reply(200, out)
 }
 
-/// POST /day/process?silentMinutes=..&amp;callFirstMinutes=.. — the settings of the supplier process in the production.
+/// POST /day/process[?silentMinutes=1][&amp;callFirstMinutes=120] — the settings of the supplier process in the production.
 ClassMethod DayProcess() As %Status
 {
     if '$system.Security.Check("DockDoor_Run", "USE") quit ..Reply(403, {"error": "Changing the supplier process needs the resource DockDoor_Run"})
@@ -630,7 +637,7 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
         set pContinue = 0
         quit ..Reply(403, {"error": "The scanner may post arrivals and moves only: POST /gate/arrival, POST /gate/move"})
     }
-    quit $$$OK
+    quit ##super(pUrl, pMethod, .pContinue)
 }
 
 /// Exact percentage of a percentage KPI value (SCO rounds its "value" up): 100 * rawValue / baseValue.
