@@ -3,8 +3,8 @@
 /// application &lt;app&gt;/docs: Swagger UI with "Try it out" and the OpenAPI description of that class, built from the
 /// class when asked (ApiDocs.Page, ApiDocs.Spec), with the namespace, the ways to log in, the resource and the roles of
 /// &lt;app&gt; and "(ApiDocs.Auto)" in its description. The task of the task manager that Install makes runs Sync every
-/// minute, at second 30: a new REST class gets its page within a minute of its web application, and the page of a web
-/// application that is deleted or disabled goes within a minute too.
+/// minute: a new REST class gets its page within a minute of its web application, and the page of a web application
+/// that is deleted or disabled goes within a minute too (after a start of the instance, from its first whole minute).
 /// <ul><li>Where the routes of &lt;app&gt; would answer /docs themselves (a route /docs, or a pattern such as /:id) the
 /// page is &lt;app&gt;/apidocs; where they answer both, or another web application has the path, &lt;app&gt; gets no page,
 /// and List says why. A web application of another dispatch class is never changed, and pages are not documented.</li>
@@ -235,9 +235,10 @@ ClassMethod Install() As %Status
     set task = ##class(%SYS.Task).%New()
     set task.Name = name, task.NameSpace = ns, task.TaskClass = "ApiDocs.Task"
     set task.Description = "API docs for every REST web application of "_ns_" (ApiDocs.Auto.Sync)"
-    // every minute at second 30, from today
+    // every minute, from today (by default the task manager starts a new task tomorrow); a run missed while the instance
+    // was down, or the Docker image was being built, runs at its first minute instead of expiring
     set task.TimePeriod = 0, task.TimePeriodEvery = 1, task.DailyFrequency = 1, task.DailyFrequencyTime = 0, task.DailyIncrement = 1
-    set task.DailyStartTime = 30, task.DailyEndTime = 86399, task.StartDate = +$horolog
+    set task.DailyStartTime = 0, task.DailyEndTime = 86399, task.StartDate = +$horolog, task.Expires = 0
     set sc = task.%Save()
     write "Task ", task.Name, " (every minute): ", $select($$$ISOK(sc): "created", 1: $system.Status.GetErrorText(sc)), !
     quit $system.Status.AppendStatus(sync, sc)
