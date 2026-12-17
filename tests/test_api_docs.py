@@ -399,6 +399,12 @@ def sync():
     return sql("SELECT OtherApp.Helper_Sync() AS v")
 
 
+def pages_now():
+    """{page: web application} of ApiDocs.Auto (the Atelier API may give the JSON text of the value already parsed)."""
+    pages = sql("SELECT OtherApp.Helper_Pages() AS v")
+    return pages if isinstance(pages, dict) else json.loads(pages)
+
+
 def remove_all():
     if atelier("GET", "doc/OtherApp.Helper.cls")[0] == 200:
         sql("SELECT OtherApp.Helper_Unmount(?) AS v", APPS + "," + LATE)
@@ -492,7 +498,7 @@ def other_apps(t):
         t.check("(d) OtherApp.Bin with the route /docs: its page is /apidocs (with its two routes), its own /docs answers as before",
                 [200, [("get", "/docs"), ("get", "/items")], {"Bin": "/docs"}, "", True],
                 [call(bin_ + "/apidocs")[0], operations(spec), answer(bin_ + "/docs")[1], sql("SELECT OtherApp.Helper_Why(?) AS v", bin_),
-                 "/api/other-bin/apidocs" in json.loads(sql("SELECT OtherApp.Helper_Pages() AS v"))])
+                 "/api/other-bin/apidocs" in pages_now()])
         t.check("(d) OtherApp.Any with the route /:id: no page, the reason; /docs and /apidocs answer as before, as ids",
                 ["/docs is answered by its route /:id; /apidocs is answered by its route /:id", {"Any": "docs"}, {"Any": "apidocs"}],
                 [sql("SELECT OtherApp.Helper_Why(?) AS v", any_), answer(any_ + "/docs")[1], answer(any_ + "/apidocs")[1]])
