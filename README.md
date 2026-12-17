@@ -2,7 +2,7 @@
 
 **TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. The new date goes straight into SCO. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones.
 
-**Online demo** (no login): https://dock-door.treadlehq.com/ · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
+**Online demo** (no login): https://dock-door.treadlehq.com/ · **Video** (3 min): https://youtu.be/vtfCVn9mCSg · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
 
 Follow one late truck from Sam's "Call first" to the supplier's reply. The demo starts at the dock at 09:00 on Friday 11 Dec 2026, with the stock and truck records from the contest snapshot. Any working morning starts the same way, a Monday too: before the first truck is unloaded, Sam decides which supplier SCO asks again first and which short-dated line to turn back.
 
@@ -50,7 +50,7 @@ Who does what: Sam decides twice before a truck comes (steps 2 and 3) and takes 
 | Complete the Survey | | |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
-| Video | | |
+| Video | Sam's morning at the dock in the working app, 3 minutes: [on YouTube](https://youtu.be/vtfCVn9mCSg); the same file to download without registration: [Google Drive](https://drive.google.com/file/d/1Y3M0kxgDaZq2kzqBbhF8216BIkEgaOVN/view) | + |
 
 ## Online demo
 
@@ -125,6 +125,12 @@ Then paste one line. It installs the IPM client (the command from the IPM README
 
 ```
 s version="latest" s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" d r.Get("/packages/zpm/"_version_"/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c") zpm "enable -map -globally" zn "SC" zpm "load /home/irisowner/dock-door"
+```
+
+From the public IPM registry the package installs without the clone: skip the `git clone` and `docker cp` commands above, open the terminal in `%SYS` all the same and paste this line in place of the one above (`enable -community` also sets the community registry):
+
+```
+s version="latest" s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" d r.Get("/packages/zpm/"_version_"/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c") zpm "enable -community" zn "SC" zpm "install dock-door"
 ```
 
 It takes about 2 minutes. The package adds the custom objects of `src/model/` to the SCO data model, compiles the app classes, loads the IRIS BI dashboard, copies the pages, the saved forecasts, the records of the door and `tools/` to `dock-door/` in the IRIS manager directory (`/usr/irissys/mgr/dock-door/`), fetches and checks the data there as the Docker build does (the package carries no data: the SCO container downloads the 17 files from GitHub, unless `dataset/` of the clone has them) and runs the same setup as the Docker build on that copy (`DockDoor.Setup`); the recorded day of the door begins within a minute, when the timer of the supplier process first runs. There is no container `weather` here, so the humidity service reads the saved forecast from those files; to make it ask a weather source over HTTP, set `WeatherUrl` of `DockDoor.Humidity.Service` in the SCO production (Interoperability > Configure > Production, the service, Basic Settings), for example `https://api.open-meteo.com/v1/forecast`. To take the app out again, `zpm "uninstall dock-door"` removes its classes, its seven hosts from the SCO production and its five web applications; the data it loaded into SCO, the KPIs, the dashboard, the users `sam`, `scanner` and `dockreport` and the interval of 1 second the setup gives SCO's queue of issue analyses (30 seconds in a fresh SCO) stay. Removing the container removes everything.
