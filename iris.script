@@ -12,4 +12,6 @@ if 'sc { write "Compile failed",! do $system.OBJ.DisplayError(sc) do $system.Pro
 set ^DockDoor("imageBuild") = 1
 do ##class(DockDoor.Setup).Run("/opt/dock-door")
 kill ^DockDoor("imageBuild")
+// the API docs of every REST web application of SC from the first second, and the task that keeps them (ApiDocs.Auto)
+do ##class(ApiDocs.Auto).Install()
 halt

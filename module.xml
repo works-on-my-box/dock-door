@@ -4,7 +4,7 @@
     <Module>
       <Name>dock-door</Name>
       <Version>1.0.1</Version>
-      <Description>Dock Door: the dock door of a warehouse on InterSystems Supply Chain Orchestrator (SCO) on the day of the contest snapshot - the trucks of the day, the supplier's answer to a missed window and the receiving at the door as SCO records and issues, Business KPIs on SCO cubes, a REST API with its interactive docs (Swagger UI at /docs, for any %CSP.REST class: DockDoor.REST.Docs), an IRIS BI dashboard and a humidity feed in the SCO production, with the CrunchCo data. Install into the SC namespace of SCO 2026.1.</Description>
+      <Description>Dock Door: the dock door of a warehouse on InterSystems Supply Chain Orchestrator (SCO) on the day of the contest snapshot - the trucks of the day, the supplier's answer to a missed window and the receiving at the door as SCO records and issues, Business KPIs on SCO cubes, a REST API with its interactive docs (Swagger UI at /docs, made by itself for every REST web application of the namespace: ApiDocs), an IRIS BI dashboard and a humidity feed in the SCO production, with the CrunchCo data. Install into the SC namespace of SCO 2026.1.</Description>
       <Keywords>supply chain,SCO,IRIS BI,KPI,REST,OpenAPI,Swagger UI,dashboard,receiving</Keywords>
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
@@ -16,6 +16,8 @@
 
       <!-- the app classes, compiled into the namespace the package is installed in (SC) -->
       <Resource Name="DockDoor.PKG"/>
+      <!-- the API docs of every REST web application of that namespace (ApiDocs.Auto), Dock Door's API among them -->
+      <Resource Name="ApiDocs.PKG"/>
 
       <!-- the files the app reads after setup (the pages, the Python of the door page, the saved forecasts, the records
            of the door) and during it (the KPIs, the fetch of the data): the same folder as /opt/dock-door in the Docker
@@ -37,10 +39,15 @@
            the scanner's users, the web applications, the humidity feed, the supplier process and the scans of the door
            in the SCO production; the recorded day of the door begins when the production's timer first runs -->
       <Invoke Class="DockDoor.Setup" Method="Run" Phase="Configure" When="After" CheckStatus="true"><Arg>${mgrdir}dock-door</Arg><Arg>${root}dataset</Arg></Invoke>
+      <!-- then the API docs: the page of every REST web application of the namespace now, and the task that keeps them
+           every minute -->
+      <Invoke Class="ApiDocs.Auto" Method="Install" Phase="Configure" When="After"/>
 
       <!-- on uninstall, before the app classes go: the app's hosts leave the SCO production, so that none is left
            without its class, and its web applications are deleted; the data, the KPIs, the dashboard and the users stay -->
       <Invoke Class="DockDoor.Setup" Method="Remove" Phase="Unconfigure" When="Before"/>
+      <!-- and the API docs: their task and their web applications -->
+      <Invoke Class="ApiDocs.Auto" Method="Uninstall" Phase="Unconfigure" When="Before"/>
     </Module>
   </Document>
 </Export>

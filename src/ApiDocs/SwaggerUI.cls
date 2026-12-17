@@ -1,7 +1,7 @@
 /// The files of Swagger UI 5.36.0 (npm package swagger-ui-dist; Apache License 2.0, by SmartBear Software) that
-/// DockDoor.REST.Docs serves under &lt;app&gt;/docs/: each file gzip-compressed and in base64, with the SHA-256 of the
-/// file in the package. Written by tools/swagger_ui.py; the license and the notices are also in src/swagger-ui/.
-Class DockDoor.REST.SwaggerUI [ Abstract ]
+/// the API docs page (ApiDocs.Page) serves under &lt;app&gt;/docs/: each file gzip-compressed and in base64, with the SHA-256
+/// of the file in the package. Written by tools/swagger_ui.py; the license and the notices are also in src/swagger-ui/.
+Class ApiDocs.SwaggerUI [ Abstract ]
 {
 
 Parameter VERSION = "5.36.0";

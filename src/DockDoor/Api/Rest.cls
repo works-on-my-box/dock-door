@@ -48,9 +48,7 @@
 /// instance which seat it is and when the visitor's lease ends: GET /door/today returns it as demo. Only with the header
 /// X-DockDoor-Seat-Key equal to the variable DOCKDOOR_SEAT_KEY of the container (docker-compose.demo.yml); the gatekeeper
 /// drops that header from visitors' requests and refuses them the path. Without the variable (a local install) 404.
-/// GET /docs — this API in Swagger UI, with "Try it out", and GET /openapi.json — its OpenAPI description, both built
-/// from this class when asked (DockDoor.REST.Docs); the same login and rights as the routes, none for the scanner.
-Class DockDoor.Api.Rest Extends DockDoor.REST.Docs
+Class DockDoor.Api.Rest Extends %CSP.REST
 {
 
 Parameter CONTENTTYPE = "application/json";
@@ -637,7 +635,7 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
         set pContinue = 0
         quit ..Reply(403, {"error": "The scanner may post arrivals and moves only: POST /gate/arrival, POST /gate/move"})
     }
-    quit ##super(pUrl, pMethod, .pContinue)
+    quit $$$OK
 }
 
 /// Exact percentage of a percentage KPI value (SCO rounds its "value" up): 100 * rawValue / baseValue.

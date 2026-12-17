@@ -1,8 +1,8 @@
-"""The files of Swagger UI that DockDoor.REST.Docs serves, packed into the class DockDoor.REST.SwaggerUI.
+"""The files of Swagger UI that the API docs page (ApiDocs.Page) serves, packed into the class ApiDocs.SwaggerUI.
 
 Usage: python3 -B tools/swagger_ui.py PACKAGE
 PACKAGE is the folder of the npm package swagger-ui-dist (npm pack swagger-ui-dist@5.36.0, then tar -xzf the .tgz:
-the folder package/). The script writes src/DockDoor/REST/SwaggerUI.cls: one XData block for each file the docs page
+the folder package/). The script writes src/ApiDocs/SwaggerUI.cls: one XData block for each file the docs page
 uses - the bundle, its stylesheet, the license of Swagger UI (Apache License 2.0), its NOTICE and the notices of the
 libraries inside the bundle - gzip-compressed and in base64, with the SHA-256 of the file as it is in the package.
 It also copies the license, the NOTICE and the notices into src/swagger-ui/, next to the app's sources. Nothing is
@@ -17,7 +17,7 @@ import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CLASS = os.path.join(ROOT, "src", "DockDoor", "REST", "SwaggerUI.cls")
+CLASS = os.path.join(ROOT, "src", "ApiDocs", "SwaggerUI.cls")
 NOTICES = os.path.join(ROOT, "src", "swagger-ui")
 # the name the page asks for, the XData block, the Content-Type
 FILES = [
@@ -40,9 +40,9 @@ def main():
         sys.exit("{}: not the package swagger-ui-dist".format(package))
     version = meta["version"]
     out = ["/// The files of Swagger UI {} (npm package swagger-ui-dist; Apache License 2.0, by SmartBear Software) that".format(version),
-           "/// DockDoor.REST.Docs serves under &lt;app&gt;/docs/: each file gzip-compressed and in base64, with the SHA-256 of the",
-           "/// file in the package. Written by tools/swagger_ui.py; the license and the notices are also in src/swagger-ui/.",
-           "Class DockDoor.REST.SwaggerUI [ Abstract ]",
+           "/// the API docs page (ApiDocs.Page) serves under &lt;app&gt;/docs/: each file gzip-compressed and in base64, with the SHA-256",
+           "/// of the file in the package. Written by tools/swagger_ui.py; the license and the notices are also in src/swagger-ui/.",
+           "Class ApiDocs.SwaggerUI [ Abstract ]",
            "{",
            "",
            "Parameter VERSION = \"{}\";".format(version),
