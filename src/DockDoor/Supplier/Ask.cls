@@ -249,8 +249,9 @@ ClassMethod Process(uid As %String) As %DynamicObject
 }
 
 /// Closes the issue in the SCO data model (resolution type bpl: closed by the process), with the supplier's name as
-/// the resolution user and the answer as the note. Not SC.Core.Util.IssueUtil.WorkflowActionStatus: it waits for an
-/// SCO workflow task, and this issue has none (it waits for a supplier outside SCO), so the call never returns.
+/// the resolution user and the answer as the note. The process closes it itself because the issue has no SCO workflow
+/// task (it waits for a supplier outside SCO): SC.Core.Util.IssueUtil.WorkflowActionStatus answers such an issue with
+/// ERROR #5001, "Issue with uid [...] is not in Workflow action triggered status".
 ClassMethod Close(uid As %String, by As %String, note As %String) As %Status
 {
     set sc = $$$OK
