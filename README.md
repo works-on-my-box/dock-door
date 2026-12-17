@@ -48,7 +48,7 @@ Who does what: Sam decides twice before a truck comes (steps 2 and 3) and takes 
 | Implement an InterSystems Community Idea | | |
 | Find a Bug in Supply Chain Orchestrator | [#18](https://github.com/intersystems-community/sco-bug-reports/issues/18): the model API refuses a custom object or attribute description with a hyphen, colon, underscore or percent sign, though SCO's own descriptions use hyphens; [#20](https://github.com/intersystems-community/sco-bug-reports/issues/20): while the cube of a KPI is being built, `kpi/values` answers HTTP 500 `<INVALID OREF>` or a value of 0 | + |
 | Complete the Survey | | |
-| First Article on Developer Community | | |
+| First Article on Developer Community | [Ask, Wait, Hand Over: An SCO Issue Analysis Process That Waits for a Supplier](https://community.intersystems.com/post/ask-wait-hand-over-sco-issue-analysis-process-waits-supplier): how the supplier's page writes the new date into SCO and how a process in the SCO production asks, waits and hands the issue over to Sam | + |
 | Second Article on Developer Community | | |
 | Video | Sam's morning at the dock in the working app, 3 minutes: [on YouTube](https://youtu.be/vtfCVn9mCSg); the same file to download without registration: [Google Drive](https://drive.google.com/file/d/1Y3M0kxgDaZq2kzqBbhF8216BIkEgaOVN/view) | + |
 
