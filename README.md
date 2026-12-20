@@ -113,12 +113,12 @@ Stop: `docker compose stop -t 60` (data kept). Remove: `docker compose down`.
 
 `module.xml` is the IPM package `dock-door`. It installs the same app into the `SC` namespace of a running SCO Community Edition container (`supplychainorchestrator-community:2026.1-1.7.3`). **Install it into a fresh SCO container, with no other app in `SC`**: the setup replaces the rows of the 17 CrunchCo tables of SCO with the contest snapshot, and its cubes, KPIs and the user `sam` have names another app may also use. If the package `sams-morning` (Sam's Morning) is installed in that SCO, IPM stops at once with `Resource 'src/' is already defined as part of module 'sams-morning'` and changes nothing; run each app in its own container instead.
 
-The SCO image has no IPM client, and in this image the IPM client installs from `%SYS` only (from `SC` its installer stops with `ERROR #5770`). Copy a fresh clone into the SCO container (not one the Docker install above has run in: its web gateway leaves `webgateway/durable/` there owned by root, and `docker cp` stops on it) and open a terminal in `%SYS`:
+The SCO image has no IPM client, and in this image the IPM client installs from `%SYS` only (from `SC` its installer stops with `ERROR #5770`). Copy a fresh clone into the SCO container (not one the Docker install above has run in: its web gateway leaves `webgateway/durable/` there owned by root, and `docker cp` stops on it) and open a terminal in `%SYS` (put the name of your SCO container in place of `SCO_CONTAINER`):
 
 ```bash
 git clone https://github.com/works-on-my-box/dock-door.git dock-door-ipm
-docker cp dock-door-ipm <sco container>:/home/irisowner/dock-door
-docker exec -it <sco container> iris session IRIS -U %SYS
+docker cp dock-door-ipm SCO_CONTAINER:/home/irisowner/dock-door
+docker exec -it SCO_CONTAINER iris session IRIS -U %SYS
 ```
 
 Then paste one line. It installs the IPM client (the command from the IPM README), makes it available in `SC` and loads the package there:
@@ -141,13 +141,19 @@ It takes about 2 minutes. Network for this path: pm.community.intersystems.com (
 curl -s -u sam:dockdoor "http://localhost:52775/api/dock-door/dashboard"
 ```
 
-answers with `"dataset":"snapshot"` and `"asOf":"2026-12-11"`. The checks of `./test.sh` run against this instance too, with the Python of the SCO container. They sign in as `superuser` with password `SYS`, as in the Docker install; in a fresh SCO container that password must be changed at the first login and the checks would get `401`, so first keep it in the `%SYS` terminal, as the Docker build does (`iris.script`): `write ##class(Security.Users).UnExpireUserPasswords("*")`. Then (`APP_URL` is the address of the web server as seen from the SCO container):
+answers with `"dataset":"snapshot"` and `"asOf":"2026-12-11"`. The checks of `./test.sh` run against this instance too, with the Python of the SCO container. They sign in as `superuser` with password `SYS`, as in the Docker install; in a fresh SCO container that password must be changed at the first login and the checks would get `401`, so first keep it, as the Docker build does (`iris.script`): in the same terminal, which the install line has left in `SC`, go back to `%SYS` with `zn "%SYS"` and run `write ##class(Security.Users).UnExpireUserPasswords("*")`. Then, with the clone in the container (put the address of the web server as seen from the SCO container in place of `WEB_SERVER`, and the name of the SCO container in place of `SCO_CONTAINER`):
 
 ```bash
-docker exec -e APP_URL=http://<web server> -e DATA_DIR=/usr/irissys/mgr/dock-door <sco container> python3 /home/irisowner/dock-door/tests/run.py
+docker exec -e APP_URL=http://WEB_SERVER -e DATA_DIR=/usr/irissys/mgr/dock-door SCO_CONTAINER python3 /home/irisowner/dock-door/tests/run.py
 ```
 
-Its last line says `0 failed`; the checks of the container `weather` are left out, there is none here.
+After the install from the public IPM registry there is no clone in the container; the same checks are in the copy of the package that IPM keeps there:
+
+```bash
+docker exec -e APP_URL=http://WEB_SERVER -e DATA_DIR=/usr/irissys/mgr/dock-door SCO_CONTAINER sh -c 'python3 /usr/irissys/ipm/dock-door/*/tests/run.py'
+```
+
+Either way its last line begins with `523 ok, 0 failed`: the 526 checks of `./test.sh` without the three of the container `weather`, there is none here.
 
 ## The four tasks
 
