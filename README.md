@@ -1,6 +1,6 @@
 # Dock Door
 
-**TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. The new date goes straight into SCO. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones. Every REST API of the namespace gets its own Swagger page at `/docs` by itself (the idea DPI-I-767).
+**TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. His new date goes straight into the SCO shipment as its arrival time. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones. Every REST API of the namespace gets its own Swagger page at `/docs` by itself (the idea DPI-I-767).
 
 **Online demo** (no login): https://dock-door.treadlehq.com/ · **Video** (3 min): https://youtu.be/vtfCVn9mCSg · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
 
