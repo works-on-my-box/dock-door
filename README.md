@@ -1,8 +1,20 @@
 # Dock Door
 
+**16 trucks are late this morning. SCO has asked each supplier for a new date. Seven answered on their own pages, and Sam chases the five that stayed silent.**
+
+[![Dock Door at 09:00: the parts under their floor, a line to turn back at the door, the suppliers to call first](https://img.youtube.com/vi/vtfCVn9mCSg/maxresdefault.jpg)](https://youtu.be/vtfCVn9mCSg)
+
+*"Under the floor" means that the usable stock of a part is below its lower threshold.*
+
 **TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. His new date goes straight into the SCO shipment as its arrival time. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones. Every REST API of the namespace gets its own Swagger page at `/docs` by itself (the idea DPI-I-767).
 
 **Online demo** (no login): https://dock-door.treadlehq.com/ · **Video** (3 min): https://youtu.be/vtfCVn9mCSg · **Five steps**: [below](#five-steps-on-sams-page) · **Install**: one command, [below](#install)
+
+**Open Exchange moderator review**, 16 Dec 2026: documentation "Excellent", possibility to start "Seamless", functionality "Fully Functional: All described features work as intended."
+
+| The supplier sends a new date | The truck on Sam's page after his answer |
+| --- | --- |
+| ![The supplier's page of truck d9882c88 with the button "Send new date"](docs/supplier-page.png) | ![Truck d9882c88 on Sam's page after the supplier's answer](docs/missing-after-answer.png) |
 
 Follow one late truck from Sam's "Call first" to the supplier's reply. The demo starts at the dock at 09:00 on Friday 11 Dec 2026, with the stock and truck records from the contest snapshot. Any working morning starts the same way, a Monday too: before the first truck is unloaded, Sam decides which supplier SCO asks again first and which short-dated line to turn back.
 
