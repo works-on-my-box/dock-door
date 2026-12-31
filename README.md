@@ -8,7 +8,7 @@
 
 **TL;DR.** A truck is late. When will it arrive? Dock Door gives the supplier a page for that truck. His new date goes straight into the SCO shipment as its arrival time. If the supplier stays silent, SCO hands the question to Sam. Before unloading, Sam decides which supplier to chase first and which short-dated goods to turn back. The receiver scans the truck and SCO records the arrival, accepted lots, label dates and zones. Every REST API of the namespace gets its own Swagger page at `/docs` by itself (the idea DPI-I-767).
 
-**Online demo** (no login): https://dock-door.treadlehq.com/ · **Video** (3 min): https://youtu.be/vtfCVn9mCSg · **Five steps**: [below](https://github.com/works-on-my-box/dock-door#five-steps-on-sams-page) · **Install**: one command, [below](https://github.com/works-on-my-box/dock-door#install)
+**Demo video** (3 min): https://youtu.be/vtfCVn9mCSg · **Five steps**: [below](https://github.com/works-on-my-box/dock-door#five-steps-on-sams-page) · **Install**: one command, [below](https://github.com/works-on-my-box/dock-door#install)
 
 **Open Exchange moderator review**, 16 Dec 2026: documentation "Excellent", possibility to start "Seamless", functionality "Fully Functional: All described features work as intended."
 
@@ -20,7 +20,7 @@ Follow one late truck from Sam's "Call first" to the supplier's reply. The demo 
 
 ## Five steps on Sam's page
 
-Open the online demo (or http://localhost:52775/dock-door/ after the install) and go through the morning:
+Open http://localhost:52775/dock-door/ after the install (the [demo video](https://youtu.be/vtfCVn9mCSg) shows the same page) and go through the morning:
 
 1. **Open the page:** "Dock Door · 11 Dec 2026 · 09:00", what is under the floor and what needs Sam.
 2. **Before the truck:** "Refuse at the door" on the line with a short label, Candy Canes 430 on Golden Oven's truck `a4d7b9fc`.
@@ -56,7 +56,7 @@ Who does what: Sam decides twice before a truck comes (steps 2 and 3) and takes 
 | Embedded Python | `src/DockDoor/Door/Cost.cls`, `Json` (`[ Language = python ]`): the price of turning a line back at the door, counted over the SCO data model - usable stock against the floor after today's trucks, the replacement date from the supplier's lead time, the answer of task 2; `src/DockDoor/Gate/Times.cls` (a truck's days past its window and from its purchase order) and `src/DockDoor/Door/Today.cls` (Sam's page). Check: `./test.sh test_door_cost.py` | + |
 | Docker Container Usage | The app runs on InterSystems IRIS in the SCO Community Edition container: `Dockerfile`, `docker-compose.yml`, `./setup.sh`, see [Install](https://github.com/works-on-my-box/dock-door#install) | + |
 | IPM Package Deployment | `module.xml`: the package `dock-door` installs the app into a fresh SCO container with one line; every phase ends with `SUCCESS` and `zpm "list"` shows `dock-door 1.0.1`, see [Or with IPM, into a fresh SCO container](https://github.com/works-on-my-box/dock-door#or-with-ipm-into-a-fresh-sco-container) | + |
-| Online Demo | https://dock-door.treadlehq.com/ (no login; each visitor gets a seat of their own, an instance of the app with its own SCO; the API docs on the demo ask for Sam's login: `sam` / `dockdoor`) | + |
+| Online Demo | Open from 5 to 31 Dec 2026, through the end of the voting; [demo video](https://youtu.be/vtfCVn9mCSg) | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767) ("Automatically enable a default API documentation endpoint—such as /docs or /apidocs—when a new %CSP.REST-based dispatch class is created", serving "an interactive OpenAPI (Swagger) UI"): the package [`ApiDocs`](src/ApiDocs/) gives every REST web application of the namespace `<app>/docs` by itself, within about a minute after it appears, with no line in its class (a dispatch class has an address only through a web application, so the page appears when the class gets one): Swagger UI with "Try it out" and `<app>/docs/openapi.json`, built from the class or from its spec-first specification. In this install: Dock Door's API, http://localhost:52775/api/dock-door/docs (`sam` / `dockdoor`), where the vendor of the door's scanners connects them to the dock API by himself, and the six REST APIs of SCO itself. Section [The API in Swagger UI, for every REST web application](https://github.com/works-on-my-box/dock-door#the-api-in-swagger-ui-for-every-rest-web-application-docs); check: [`tests/test_api_docs.py`](tests/test_api_docs.py), `./test.sh test_api_docs.py` | + |
 | Find a Bug in Supply Chain Orchestrator | [#18](https://github.com/intersystems-community/sco-bug-reports/issues/18): the model API refuses a custom object or attribute description with a hyphen, colon, underscore or percent sign, though SCO's own descriptions use hyphens; [#20](https://github.com/intersystems-community/sco-bug-reports/issues/20): while the cube of a KPI is being built, `kpi/values` answers HTTP 500 `<INVALID OREF>` or a value of 0 | + |
 | Complete the Survey | The contest survey was submitted on 21 Dec 2026 (the form is anonymous) | + |
@@ -66,7 +66,7 @@ Who does what: Sam decides twice before a truck comes (steps 2 and 3) and takes 
 
 ## Online demo
 
-https://dock-door.treadlehq.com/ opens Sam's page without a login. Every visitor gets a seat of their own, one of four, for 20 minutes at most: an instance of the app with its own SCO, at 09:00 with its own numbers, so nobody else sees what you decide there. The page takes the seat with a small script, so a link preview or a crawler takes none; one network holds up to three seats. When every seat is taken, the page shows your place in line and asks again by itself until a seat is free. "Start over" at the bottom of Sam's page brings your seat back to 09:00. Five minutes after you close or hide the tab, the seat starts over and goes to the next visitor. IRIS BI dashboard: on a local install (the online demo does not open the IRIS sign-in).
+The online demo was open from 5 to 31 Dec 2026 and is closed now; the [demo video](https://youtu.be/vtfCVn9mCSg) shows the same page. The setup behind it, `docker-compose.demo.yml`, opens Sam's page without a login. Every visitor gets a seat of their own, one of four, for 20 minutes at most: an instance of the app with its own SCO, at 09:00 with its own numbers, so nobody else sees what you decide there. The page takes the seat with a small script, so a link preview or a crawler takes none; one network holds up to three seats. When every seat is taken, the page shows your place in line and asks again by itself until a seat is free. "Start over" at the bottom of Sam's page brings your seat back to 09:00. Five minutes after you close or hide the tab, the seat starts over and goes to the next visitor. IRIS BI dashboard: on a local install (this setup does not open the IRIS sign-in).
 
 ## The day: 11 Dec 2026, 09:00
 
